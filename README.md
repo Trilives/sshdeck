@@ -6,7 +6,7 @@ SSHDeck is a Windows app for managing SSH connections, port forwarding, and file
 
 ## Screenshots
 
-Click an image to open the full-resolution 3200 × 2000 PNG. The screenshots show the 0.4.5 preview with sample hosts and files.
+Click an image to open the full-resolution 3200 × 2000 PNG. The screenshots show SSHDeck 0.4.5 with sample hosts and files and the optional two-column host layout enabled.
 
 ### Remote Connections
 
@@ -38,7 +38,7 @@ Click an image to open the full-resolution 3200 × 2000 PNG. The screenshots sho
 
 ## Features
 
-- **Manage your servers** — save and pin hosts, use jump hosts, and import or export SSH configurations.
+- **Manage your servers** — save and pin hosts, use jump hosts, import or export SSH configurations, and check SSH host fingerprints on demand.
 - **Forward ports** — local, reverse, and SOCKS forwarding, with automatic reconnect and one-click browser access.
 - **Transfer files** — browse two folders side by side, choose from directory trees or history, and copy files or folders with multiple selection and drag and drop.
 - **Distribute to multiple hosts** — choose recipients and destination folders; optionally send directly between servers without routing file contents through your computer.
@@ -48,10 +48,10 @@ Click an image to open the full-resolution 3200 × 2000 PNG. The screenshots sho
 
 ## Download & Run
 
-Download the [v0.4.4 stable release](https://github.com/Trilives/sshdeck/releases/tag/v0.4.4) from GitHub Releases.
+Download the [v0.4.5 stable release](https://github.com/Trilives/sshdeck/releases/tag/v0.4.5) from GitHub Releases. See the [changelog](CHANGELOG.md#045) for details.
 
-- Recommended installer `SSHDeck_0.4.4_x64-setup.exe`
-- Install-free ZIP `SSHDeck_0.4.4_x64-portable.zip`. Extract it, then run `SSHDeck.exe` directly.
+- Recommended installer `SSHDeck_0.4.5_x64-setup.exe`
+- Install-free ZIP `SSHDeck_0.4.5_x64-portable.zip`. Extract it, then run `SSHDeck.exe` directly.
 
 When launched directly, the installer first offers a Simplified Chinese / English language selector, then shows the standard setup wizard where you can keep or change the installation folder. In-app upgrades keep the existing installation folder and replace the installed version in place.
 
@@ -78,6 +78,7 @@ In **Remote Connections**, expand a host and click **Choose folder** to browse i
 Both actions update the folder’s position in recent history.
 
 Drag the divider along the sidebar’s right edge to adjust its width. SSHDeck remembers the width when you reopen it. Open **Settings** or **Guide** from the sidebar.
+Enable **Two-column host lists** in Settings to show two hosts per row in Remote Connections and Port Forwarding when the window is wide enough.
 
 ## File Transfer
 
@@ -85,6 +86,8 @@ Drag the divider along the sidebar’s right edge to adjust its width. SSHDeck r
 2. Click a path bar to open the folder picker. Expand the tree or choose a history entry, then click **Use this folder**.
 3. Select files or folders and click Send, or drag them into the other pane. Confirm the destination and how to handle existing files.
 4. Enable **Distribute** for multiple recipients. For two remote endpoints, **Bypass this computer** is available in the transfer confirmation dialog.
+
+SSHDeck remembers the selected hosts. After restarting the app, click **Connect** in each pane you want to use. If a connection fails, use **Retry** in that pane.
 
 Dotfiles and hidden folders are hidden by default. Use the **Hidden files** button in each file pane or folder picker to show them, including hidden folders in history.
 In the picker’s **Folder history** tab, **Recent transfer** marks source and destination folders from actual file transfers. **Remote connection history** marks other remote folders opened in Terminal or VS Code.
@@ -150,7 +153,9 @@ If the host only allows password login, just click "Connect" on the forward — 
 
 - The password is not saved to the config file.
 - If "keep connected" is enabled, the password is kept only in memory during this app session, for reconnecting after unexpected drops.
-- On first connection to a new host, the app records the fingerprint using OpenSSH's `accept-new` policy; if the fingerprint later changes, the connection is refused and a dialog lets you verify before trusting the new key.
+- Port forwarding uses OpenSSH's `accept-new` policy for new hosts. If a known fingerprint changes, the connection stops so you can verify the new key.
+
+To check the destination and any jump host fingerprints, expand the host in **Remote Connections** and choose **Check SSH fingerprint** from its **More actions** menu. Compare each fingerprint with a trusted source, such as the server administrator, before confirming an update to your local OpenSSH records.
 
 > "Send command" and "Open terminal" rely on passwordless login being configured.
 

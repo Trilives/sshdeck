@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.5
+
+- Choose light, dark, or system appearance and one of five accents, including Monochrome. The sidebar remembers its width, and Windows window and tray icons follow the selected accent.
+- Enable two-column host lists for Remote Connections and Port Forwarding in wide windows. Forwarding rules are ordered by their most recent successful connection or creation.
+- Check SSH fingerprints for the destination and jump hosts from the Remote Connections menu. Confirm a verified fingerprint to update the matching local OpenSSH record.
+- File Transfer remembers the selected hosts without connecting at startup, offers a retry after connection errors, and records the source and destination folders used for transfers.
+- Open remote folders in Terminal or VS Code and find both in folder history. Long history paths keep the final folder visible.
+- Refresh the English and Chinese guides, READMEs, and screenshots.
+
 ## 0.4.5-beta.11
 
 - Join expanded details to their host cards in the two-column layout. When only one host is expanded, its details span both columns while the neighboring card keeps its own outline.
