@@ -158,7 +158,7 @@ function installDemo({ language, version }) {
             logLevel: "info",
             closeBehavior: "ask",
             autoSortHosts: false,
-            twoColumnHosts: false,
+            twoColumnHosts: true,
             autoUpdate: false,
             updateChannel: "stable",
           };
