@@ -10,7 +10,6 @@ export function HostCardHeader(props: {
   host: Host;
   expanded: boolean;
   compact: boolean;
-  accentClassName: string;
   summary: ReactNode;
   dragHandle?: ReactNode;
   onToggle: () => void;
@@ -30,7 +29,7 @@ export function HostCardHeader(props: {
         className={cn("flex min-w-0 flex-1 items-center gap-3 px-5 py-4 text-left", props.compact && "gap-2 px-3 py-2.5")}
       >
         {props.expanded ? <ChevronDown size={18} className="shrink-0 text-slate-400" /> : <ChevronRight size={18} className="shrink-0 text-slate-400" />}
-        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${props.accentClassName}`}>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
           <Server size={18} />
         </div>
         <div className="min-w-0 flex-1">

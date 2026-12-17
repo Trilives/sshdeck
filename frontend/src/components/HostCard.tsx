@@ -35,7 +35,6 @@ export function HostCard(props: {
         expanded={props.expanded}
         compact={props.compact}
         dragHandle={props.dragHandle}
-        accentClassName="bg-blue-600/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300"
         summary={(
           <>
             {runningCount > 0 && (

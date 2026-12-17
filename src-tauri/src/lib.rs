@@ -47,6 +47,7 @@ pub fn run() {
             cloud::cloud_status,
             cloud::cloud_configure,
             cloud::cloud_disable,
+            cloud::cloud_switch,
             cloud::cloud_names,
             cloud::cloud_sync,
             commands::hosts::list_hosts,

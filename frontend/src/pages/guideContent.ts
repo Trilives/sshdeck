@@ -237,8 +237,8 @@ export const guideSections = {
       {
         title: ["云同步与回退", "Cloud sync and restore"],
         body: [
-          "在「设置」里点击云同步右侧的「配置」，选择已保存的主机，填写或选择配置名称，保存后开启。免密登录可静默同步主机和转发。首次加入已有配置会先备份本机，再拉取云端。之后以最后修改的整份配置为准。点击「管理」可以回退最近 5 份备份，其他设备也会同步回退。修改同步目标前请先关闭开关。",
-          "In Settings, select Configure next to Cloud sync. Choose a saved server and profile name, save and enable sync. Use SSH keys for background sync. Joining an existing profile backs up and replaces local hosts and forwards. The latest edit wins for the entire profile. Manage can restore one of five backups for all devices. Turn off sync to edit the destination.",
+          "在「设置」的「云同步」旁点击「配置」，选择已保存的主机，勾选多套配置，也可用本机配置、云端副本或空白列表新建。保存并开启时核对每套版本。用「当前配置」切换已下载的主机和转发，离线也能切换。免密登录可在后台同步，各套配置以最后修改为准。「管理」可将当前配置的最近 5 份备份之一恢复为所有设备的最新版。先关闭同步再修改选择，取消勾选会保留云端数据。",
+          "In Settings, choose Configure beside Cloud sync. Select a saved server and check the profiles you want. Create profiles from local hosts, a remote copy or an empty list. Save and review each version when enabling sync. Use Current profile to switch downloaded hosts and forwards offline. With SSH keys, selected profiles sync quietly and the latest edit wins separately for each one. Manage restores one of five backups of the current profile across devices. Turn off sync to change selections. Unchecking keeps remote data.",
         ],
       },
       {

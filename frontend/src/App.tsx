@@ -207,6 +207,16 @@ export function App() {
     }
   }
 
+  const workspace = useRef(0);
+  async function refreshWorkspace() {
+    workspace.current++;
+    setRemoteExpandedIds(new Set());
+    setForwardingExpandedIds(new Set());
+    setRemoteHistories({});
+    setRemoteLoadingIds(new Set());
+    await refreshHosts();
+  }
+
   async function refreshHosts() {
     const request = ++hostsRequest.current;
     try {
@@ -251,14 +261,16 @@ export function App() {
   }
 
   async function refreshRemoteHistory(host: Host) {
+    const current = workspace.current;
     setRemoteLoadingIds((prev) => new Set(prev).add(host.id));
     try {
       const entries = (await api.listHistory(host.id)).filter(isDirectoryHistory);
+      if (current !== workspace.current) return;
       setRemoteHistories((prev) => ({ ...prev, [host.id]: entries }));
     } catch (err) {
-      setError(String(err));
+      if (current === workspace.current) setError(String(err));
     } finally {
-      setRemoteLoadingIds((prev) => {
+      if (current === workspace.current) setRemoteLoadingIds((prev) => {
         const next = new Set(prev);
         next.delete(host.id);
         return next;
@@ -843,7 +855,7 @@ export function App() {
           )}
           <div className="animate-[fadeIn_220ms_ease-out]">
             <div className={page === "files" ? "" : "hidden"}>
-              <FileTransferBoundary language={language}>
+              <FileTransferBoundary key={workspace.current} language={language}>
                 <FileTransferPage language={language} hosts={hosts} active={page === "files"} />
               </FileTransferBoundary>
             </div>
@@ -918,7 +930,7 @@ export function App() {
             {page === "settings" && (
               <SettingsPage
                 hosts={hosts}
-                onSynced={refreshHosts}
+                onSynced={refreshWorkspace}
                 settings={settings}
                 setSettings={updateSettings}
                 appVersion={appVersion}

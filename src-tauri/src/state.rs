@@ -72,20 +72,22 @@ impl AppState {
             }
         }
 
-        let mut hosts: Vec<Host> = read_json(data_dir.join("hosts.json")).unwrap_or_default();
-        let history: Vec<HistoryEntry> = read_json(data_dir.join("history.json")).unwrap_or_default();
+        let cloud = crate::cloud::Cloud::load(&data_dir);
+        let profile = cloud.active_dir();
+        let mut hosts: Vec<Host> = read_json(profile.join("hosts.json")).unwrap_or_default();
+        let history: Vec<HistoryEntry> = read_json(profile.join("history.json")).unwrap_or_default();
         crate::host_order::initialize(&mut hosts);
         restore_forward_activity(&mut hosts, &history);
 
         Self {
-            cloud: crate::cloud::Cloud::load(&data_dir),
+            cloud,
             hosts: Mutex::new(hosts),
             settings: Mutex::new(read_json(data_dir.join("settings.json")).unwrap_or_default()),
             tunnels: Mutex::new(HashMap::new()),
             logs: Mutex::new(Vec::new()),
             history: Mutex::new(history),
             transfer_folders: Mutex::new(
-                read_json(data_dir.join("transfer-folders.json")).unwrap_or_default(),
+                read_json(profile.join("transfer-folders.json")).unwrap_or_default(),
             ),
             data_dir,
             tunnel_generation: AtomicU64::new(1),
@@ -98,7 +100,7 @@ impl AppState {
     }
 
     pub fn hosts_path(&self) -> PathBuf {
-        self.data_dir.join("hosts.json")
+        self.cloud.active_dir().join("hosts.json")
     }
 
     /// Only actual configuration edits advance the sync clock. Connecting or
@@ -118,7 +120,7 @@ impl AppState {
     }
 
     pub fn history_path(&self) -> PathBuf {
-        self.data_dir.join("history.json")
+        self.cloud.active_dir().join("history.json")
     }
 
     pub fn record_transfer_folders(&self, endpoints: [(&str, &str); 2]) {
@@ -132,7 +134,7 @@ impl AppState {
                 paths.insert(0, path.to_string());
                 paths.truncate(30);
             }
-            let _ = write_json(self.data_dir.join("transfer-folders.json"), &*folders);
+            let _ = write_json(self.cloud.active_dir().join("transfer-folders.json"), &*folders);
         }
     }
 
@@ -325,7 +327,7 @@ impl AppState {
     }
 }
 
-fn restore_forward_activity(hosts: &mut [Host], history: &[HistoryEntry]) {
+pub(crate) fn restore_forward_activity(hosts: &mut [Host], history: &[HistoryEntry]) {
     for host in hosts {
         for forward in &mut host.forwards {
             if forward.last_activity_at.is_some() {
