@@ -11,7 +11,6 @@ use crate::sshconfig::{
     upsert_managed_block,
 };
 use crate::state::AppState;
-use crate::store::write_json;
 use crate::util::{lock_error, now_millis};
 
 /// Export file format: a version-tagged wrapper around the host list (including forwards and ports, re-importable).
@@ -143,7 +142,7 @@ pub fn import_hosts(
         }
     }
 
-    write_json(state.hosts_path(), &*existing)?;
+    state.persist_hosts(&existing)?;
     drop(existing);
     state.add_log(
         "info",

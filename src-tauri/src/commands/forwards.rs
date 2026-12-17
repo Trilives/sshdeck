@@ -76,7 +76,7 @@ pub fn save_forward(
         host.forwards.insert(0, forward.clone());
     }
     let host_name = host.name.clone();
-    write_json(state.hosts_path(), &*hosts)?;
+    state.persist_hosts(&hosts)?;
     drop(hosts);
     state.add_log("info", format!("[{}/{}] forward saved", host_name, forward.name), Some(&app));
 
@@ -117,7 +117,7 @@ pub fn delete_forward(
         .unwrap_or_else(|| forward_id.clone());
     host.forwards.retain(|item| item.id != forward_id);
     let host_name = host.name.clone();
-    write_json(state.hosts_path(), &*hosts)?;
+    state.persist_hosts(&hosts)?;
     drop(hosts);
     state.add_log("info", format!("[{}/{}] forward deleted", host_name, name), Some(&app));
     Ok(state.host_view(state.find_host(&host_id)?))

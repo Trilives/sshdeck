@@ -41,6 +41,7 @@ impl Drop for ManagedTunnel {
 }
 
 pub struct AppState {
+    pub cloud: crate::cloud::Cloud,
     pub hosts: Mutex<Vec<Host>>,
     pub settings: Mutex<AppSettings>,
     /// key = forward id
@@ -56,7 +57,10 @@ pub struct AppState {
 
 impl AppState {
     pub fn new() -> Self {
-        let data_dir = crate::app_data::resolve();
+        Self::in_directory(crate::app_data::resolve())
+    }
+
+    pub(crate) fn in_directory(data_dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&data_dir);
 
         // The v0.1.x flat profiles.json is no longer used: back it up once if present, to avoid misreading the old structure.
@@ -74,6 +78,7 @@ impl AppState {
         restore_forward_activity(&mut hosts, &history);
 
         Self {
+            cloud: crate::cloud::Cloud::load(&data_dir),
             hosts: Mutex::new(hosts),
             settings: Mutex::new(read_json(data_dir.join("settings.json")).unwrap_or_default()),
             tunnels: Mutex::new(HashMap::new()),
@@ -94,6 +99,14 @@ impl AppState {
 
     pub fn hosts_path(&self) -> PathBuf {
         self.data_dir.join("hosts.json")
+    }
+
+    /// Only actual configuration edits advance the sync clock. Connecting or
+    /// reordering forwards by recent activity must never make this device win.
+    pub fn persist_hosts(&self, hosts: &[Host]) -> Result<(), String> {
+        write_json(self.hosts_path(), &hosts)?;
+        self.cloud.edited(hosts);
+        Ok(())
     }
 
     pub fn settings_path(&self) -> PathBuf {

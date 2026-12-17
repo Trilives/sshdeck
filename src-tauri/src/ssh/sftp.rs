@@ -144,7 +144,7 @@ impl Sftp {
         Self::from_command(&mut cmd, cancel)
     }
 
-    fn from_command(cmd: &mut Command, cancel: Cancel) -> Result<Self, String> {
+    pub(crate) fn from_command(cmd: &mut Command, cancel: Cancel) -> Result<Self, String> {
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

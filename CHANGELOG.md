@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6-beta.1
+
+- Share hosts and port forwards across devices through a named SFTP profile on a saved server. Configure it before enabling Cloud sync and turn it off to edit its destination.
+- Sync quietly at startup, after edits and every two minutes. Settings shows connection problems without interrupting work.
+- Restore a previous snapshot as the latest version on all devices. Keep five previous versions per remote profile and five local recovery files.
+- Optionally encrypt the remote profile with a separate password protected locally by Windows. SSH passwords, key paths and extra SSH arguments stay on the device.
+
 ## 0.4.5
 
 - Choose light, dark, or system appearance and one of five accents, including Monochrome. The sidebar remembers its width, and Windows window and tray icons follow the selected accent.
