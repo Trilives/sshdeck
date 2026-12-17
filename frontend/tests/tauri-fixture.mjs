@@ -244,6 +244,7 @@ export function installTauriFixture() {
           return;
         }
         case "vscode_status":
+          if (fixture.holdVscode) await new Promise(resolve => { fixture.releaseVscode = resolve; });
           return { installed: true, remoteSsh: true };
         case "list_files":
           return listing(args.sessionId, args.path);

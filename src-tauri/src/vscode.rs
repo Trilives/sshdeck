@@ -147,17 +147,17 @@ fn remote_ssh_folder_history() -> HashMap<String, Vec<String>> {
 
 /// Read a key's value (JSON text) from `state.vscdb`'s `ItemTable`, read-only.
 fn read_state_db_item(key: &str) -> Option<String> {
-    let path = state_vscdb_path()?;
-    if !path.exists() {
-        return None;
-    }
+    read_db_item(&state_vscdb_path()?, key)
+}
+
+fn read_db_item(path: &std::path::Path, key: &str) -> Option<String> {
     let conn = rusqlite::Connection::open_with_flags(
-        &path,
+        path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
     )
     .ok()?;
-    // VS Code may briefly hold the lock while running; wait a bit before giving up, falling back to storage.json on failure.
-    let _ = conn.busy_timeout(Duration::from_millis(800));
+    // History is optional. Fall back to storage.json immediately during an update.
+    conn.busy_timeout(Duration::ZERO).ok()?;
     conn.query_row("SELECT value FROM ItemTable WHERE key = ?1", [key], |row| {
         // value is usually TEXT; some versions store it as BLOB, so try both.
         row.get::<_, String>(0)
@@ -228,7 +228,8 @@ fn ensure_alias(host: &Host) -> Result<(String, bool), String> {
         return Err("Host has no SSH host/IP.".to_string());
     }
     let config_path = ssh_config_path()?;
-    let content = fs::read_to_string(&config_path).unwrap_or_default();
+    let _guard = crate::sshconfig::CONFIG_WRITER.lock().map_err(crate::util::lock_error)?;
+    let content = crate::sshconfig::read_for_update(&config_path)?;
     match find_alias_for_host(&content, host) {
         Some(alias) => Ok((alias, false)),
         None => {
@@ -426,4 +427,27 @@ fn remote_ssh_installed() -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locked_code_history_falls_back_without_waiting_for_the_updater() {
+        let path = std::env::temp_dir().join(format!("sshdeck-{}.vscdb", uuid::Uuid::new_v4()));
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE ItemTable(key TEXT PRIMARY KEY, value TEXT);
+             INSERT INTO ItemTable VALUES ('history', 'data');
+             BEGIN EXCLUSIVE;"
+        ).unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(read_db_item(&path, "history"), None);
+        assert!(started.elapsed() < Duration::from_millis(500));
+        db.execute_batch("ROLLBACK").unwrap();
+        assert_eq!(read_db_item(&path, "history").as_deref(), Some("data"));
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
 }

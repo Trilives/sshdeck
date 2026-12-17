@@ -226,6 +226,26 @@ test("the dashboard remote connection dialog keeps long paths and their actions 
     assert.deepEqual(errors, []);
   }));
 
+test("a stalled VS Code update does not keep the history dialog open or block navigation", () =>
+  withPage(async (page, errors) => {
+    await page.evaluate(() => {
+      window.fixture.hosts[0].pinned = true;
+      window.fixture.holdVscode = true;
+    });
+    const button = name => page.getByRole("button", { name, exact: true });
+    await button("主页").click();
+    await page.locator("main > div > section").getByRole("button", { name: "远程连接", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "VS Code", exact: true }).click();
+    await page.waitForFunction(() => !!window.fixture.releaseVscode);
+    await page.getByRole("dialog").waitFor({ state: "hidden", timeout: 2000 });
+    await button("设置").click();
+    await page.getByRole("switch", { name: "云同步" }).waitFor();
+    await page.evaluate(() => window.fixture.releaseVscode());
+    await page.waitForFunction(() => window.fixture.requests.some(x => x.command === "vscode_open_path"));
+    assert.ok(await page.getByRole("switch", { name: "云同步" }).isVisible());
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));
+
 test("the dashboard plus menu opens each workflow on its sidebar page", () =>
   withPage(async (page, errors) => {
     await page.setViewportSize({ width: 980, height: 640 });

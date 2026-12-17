@@ -2,6 +2,8 @@
 
 ## 0.4.6-beta.1
 
+- Keep SSHDeck responsive while VS Code updates. Launch and history checks run in the background and skip a locked VS Code history database.
+
 - Share hosts and port forwards across devices through a named SFTP profile on a saved server. Configure it before enabling Cloud sync and turn it off to edit its destination.
 - Sync quietly at startup, after edits and every two minutes. Settings shows connection problems without interrupting work.
 - Restore a previous snapshot as the latest version on all devices. Keep five previous versions per remote profile and five local recovery files.

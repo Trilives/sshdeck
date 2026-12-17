@@ -11,6 +11,17 @@ use crate::util::now_millis;
 const BLOCK_BEGIN: &str = "# >>> ssh-port-forwarder managed >>>";
 const BLOCK_END: &str = "# <<< ssh-port-forwarder managed <<<";
 
+// Concurrent VS Code launches and exports must not overwrite each other's aliases.
+pub static CONFIG_WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn read_for_update(path: &std::path::Path) -> Result<String, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 /// Path to `~/.ssh/config`.
 pub fn ssh_config_path() -> Result<PathBuf, String> {
     let home = std::env::var("USERPROFILE")
