@@ -1,4 +1,5 @@
 mod app_data;
+mod cloud;
 mod commands;
 mod files;
 mod history;
@@ -43,6 +44,11 @@ pub fn run() {
         .manage(crate::files::FileTransfers::default())
         .manage(crate::ssh::worker::CommandRuns::default())
         .invoke_handler(tauri::generate_handler![
+            cloud::cloud_status,
+            cloud::cloud_configure,
+            cloud::cloud_disable,
+            cloud::cloud_names,
+            cloud::cloud_sync,
             commands::hosts::list_hosts,
             commands::hosts::save_host,
             commands::hosts::move_host,
@@ -104,6 +110,7 @@ pub fn run() {
                 window_appearance::apply(&handle, &settings);
             }
             state.add_log("info", "application started", Some(&handle));
+            cloud::start(handle);
             Ok(())
         })
         .on_window_event(|window, event| {

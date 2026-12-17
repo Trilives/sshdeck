@@ -919,6 +919,8 @@ export function App() {
             {page === "logs" && <LogsPage language={language} logs={logs} />}
             {page === "settings" && (
               <SettingsPage
+                hosts={hosts}
+                onSynced={refreshHosts}
                 settings={settings}
                 setSettings={updateSettings}
                 appVersion={appVersion}

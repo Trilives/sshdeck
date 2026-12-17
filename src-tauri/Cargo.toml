@@ -1,6 +1,6 @@
 [package]
 name = "sshdeck"
-version = "0.4.5"
+version = "0.4.6-beta.1"
 description = "A modern visual SSH port forwarding manager for Windows."
 authors = ["Trlives"]
 edition = "2021"
@@ -13,6 +13,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.0", features = [] }
 
 [dependencies]
+base64 = "0.22"
+ring = "0.17"
 chrono = { version = "0.4", features = ["serde"] }
 directories = "5"
 rfd = "0.15"
@@ -35,4 +37,4 @@ windows = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-windows-sys = { version = "0.61", features = ["Win32_Graphics_Dwm"] }
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Dwm", "Win32_Security_Cryptography"] }

@@ -235,6 +235,13 @@ export const guideSections = {
         ],
       },
       {
+        title: ["云同步与回退", "Cloud sync and restore"],
+        body: [
+          "在「设置」里点击云同步右侧的「配置」，选择已保存的主机，填写或选择配置名称，保存后开启。免密登录可静默同步主机和转发。首次加入已有配置会先备份本机，再拉取云端。之后以最后修改的整份配置为准。点击「管理」可以回退最近 5 份备份，其他设备也会同步回退。修改同步目标前请先关闭开关。",
+          "In Settings, select Configure next to Cloud sync. Choose a saved server and profile name, save and enable sync. Use SSH keys for background sync. Joining an existing profile backs up and replaces local hosts and forwards. The latest edit wins for the entire profile. Manage can restore one of five backups for all devices. Turn off sync to edit the destination.",
+        ],
+      },
+      {
         title: ["置顶和调整主机顺序", "Pin and reorder hosts"],
         body: [
           "「远程连接」和「端口转发」共用主机顺序，置顶主机排在前面。默认可长按置顶按钮右侧的手柄，在同组内拖动。开启「自动排序主机」后，最近编辑的主机排在同组顶部，修改端口转发仍保留主机位置。历史路径按最近使用排序。",

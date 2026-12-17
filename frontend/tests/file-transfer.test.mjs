@@ -371,6 +371,55 @@ test("appearance saves independently and system mode responds to live changes", 
     assert.deepEqual(errors, []);
   }));
 
+test("cloud sync requires setup, locks the target and restores a shared version", () =>
+  withPage(async (page, errors) => {
+    await page.setViewportSize({ width: 980, height: 640 });
+    const button = name => page.getByRole("button", { name, exact: true });
+    await button("设置").click();
+    const toggle = page.getByRole("switch", { name: "云同步" });
+    assert.ok(await toggle.isDisabled());
+    await button("配置").click();
+    const dialog = page.getByRole("dialog");
+    assert.ok(await button("保存配置").isDisabled());
+    await dialog.locator("button[aria-expanded]").click();
+    await button("Remote ready 127.0.0.1").click();
+    await button("个人配置").click();
+    await page.getByLabel("配置名称", {exact:true}).fill("我的配置");
+    await button("保存配置").click();
+    await dialog.waitFor({state:"hidden"});
+    assert.ok(!await toggle.isChecked());
+    await page.evaluate(() => { window.fixture.cloud.error = "Offline"; });
+    await toggle.press("Space");
+    await dialog.getByRole("alert").getByText("Offline").waitFor();
+    assert.ok(!await toggle.isChecked());
+    await page.evaluate(() => { window.fixture.cloud.error = ""; });
+    await button("重试").click();
+    await dialog.getByText("将同步版本 #3").waitFor();
+    await button("取消").click();
+    assert.ok(!await toggle.isChecked());
+    await toggle.press("Space");
+    await button("确认开启").click();
+    await dialog.waitFor({state:"hidden"});
+    await button("管理").click();
+    assert.equal(await dialog.getByRole("textbox").count(), 0);
+    assert.equal(await dialog.getByText(/上传本机配置|拉取远程配置/).count(), 0);
+    await button("回退").first().click();
+    await button("确认").click();
+    await page.getByText("已回退并发布为最新版。").waitFor();
+    const restore = await page.evaluate(() => window.fixture.requests.find(x => x.request?.action === "rollback"));
+    assert.equal(restore.request.version, 2);
+    assert.equal(restore.request.head, 3);
+    await dialog.getByRole("button", { name: "关闭" }).last().click();
+    await page.evaluate(() => { window.fixture.cloud.error = "Offline"; });
+    await button("云同步暂不可用").waitFor();
+    assert.equal(await page.getByText("Offline").count(), 0);
+    assert.equal(await dialog.count(), 0);
+    await toggle.press("Space");
+    await button("配置").click();
+    assert.equal(await page.getByLabel("配置名称", { exact:true }).inputValue(), "我的配置");
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));
+
 test("launch at login is opt-in and the settings page reloads its state", () =>
   withPage(async (page) => {
     const settings = page.getByRole("button", { name: "设置", exact: true });

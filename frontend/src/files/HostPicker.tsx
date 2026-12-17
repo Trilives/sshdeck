@@ -10,19 +10,21 @@ export function HostPicker({
   onChange,
   language,
   disabled,
+  remoteOnly,
 }: {
   hosts: Host[];
   value: string;
   onChange: (id: string) => void;
   language: Language;
   disabled?: boolean;
+  remoteOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const host = hosts.find((h) => h.id === value);
   const label = value
     ? host?.name || host?.sshHost || ft(language, "chooseHost")
-    : ft(language, "local");
+    : ft(language, remoteOnly ? "chooseHost" : "local");
   const choices = hosts.filter((h) =>
     `${h.name} ${h.sshHost} ${h.sshUser}`
       .toLowerCase()
@@ -48,14 +50,14 @@ export function HostPicker({
               : "bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300",
           )}
         >
-          {value ? <Server size={17} /> : <Laptop size={17} />}
+          {value || remoteOnly ? <Server size={17} /> : <Laptop size={17} />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{label}</span>
           <span className="block truncate text-[11px] text-slate-400">
             {host
               ? `${host.sshUser ? `${host.sshUser}@` : ""}${host.sshHost}:${host.sshPort}`
-              : "Windows"}
+              : remoteOnly ? "SSH / SFTP" : "Windows"}
           </span>
         </span>
         <ChevronDown size={14} className="shrink-0 text-slate-400" />
@@ -82,7 +84,7 @@ export function HostPicker({
               />
             </div>
             <div className="max-h-64 overflow-auto">
-              {(!query ||
+              {!remoteOnly && (!query ||
                 ft(language, "local")
                   .toLowerCase()
                   .includes(query.toLowerCase())) && (

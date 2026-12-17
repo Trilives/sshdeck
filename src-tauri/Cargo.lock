@@ -3606,12 +3606,14 @@ dependencies = [
 
 [[package]]
 name = "sshdeck"
-version = "0.4.5"
+version = "0.4.6-beta.1"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "directories",
  "ico",
  "rfd",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

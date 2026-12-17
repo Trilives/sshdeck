@@ -5,7 +5,6 @@ use crate::host_order;
 use crate::model::{Host, HostView, TunnelStatus};
 use crate::ssh::process::{restart_forward, stop_tunnel};
 use crate::state::AppState;
-use crate::store::write_json;
 use crate::util::{lock_error, now_millis};
 use crate::validate::hostname_chars_ok;
 
@@ -26,7 +25,7 @@ pub fn move_host(id: String, target_id: String, state: State<AppState>) -> Resul
     let mut hosts = state.hosts.lock().map_err(lock_error)?;
     let mut reordered = hosts.clone();
     host_order::move_host(&mut reordered, &id, &target_id)?;
-    write_json(state.hosts_path(), &reordered)?;
+    state.persist_hosts(&reordered)?;
     *hosts = reordered;
     Ok(())
 }
@@ -67,7 +66,7 @@ pub fn save_host(mut host: Host, state: State<AppState>, app: AppHandle) -> Resu
     } else {
         host_order::append(&mut hosts, host.clone());
     }
-    write_json(state.hosts_path(), &*hosts)?;
+    state.persist_hosts(&hosts)?;
     drop(hosts);
     state.add_log("info", format!("[{}] host saved", host.name), Some(&app));
 
@@ -102,7 +101,7 @@ pub fn set_host_pinned(
         .ok_or_else(|| "Host not found.".to_string())?;
     host.pinned = pinned;
     let updated = host.clone();
-    write_json(state.hosts_path(), &*hosts)?;
+    state.persist_hosts(&hosts)?;
     drop(hosts);
     state.add_log(
         "info",
@@ -124,7 +123,7 @@ pub fn delete_host(id: String, state: State<AppState>, app: AppHandle) -> Result
 
     let mut hosts = state.hosts.lock().map_err(lock_error)?;
     hosts.retain(|item| item.id != id);
-    write_json(state.hosts_path(), &*hosts)?;
+    state.persist_hosts(&hosts)?;
     drop(hosts);
     state.add_log("info", format!("[{}] host deleted", host.name), Some(&app));
     Ok(())

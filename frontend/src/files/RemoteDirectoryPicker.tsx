@@ -19,8 +19,8 @@ export function RemoteDirectoryPicker({
   language: Language;
   onClose: () => void;
   onChoose: (path: string) => void;
-  onOpenTerminal: (path: string) => void;
-  onOpenVscode: (path: string) => void;
+  onOpenTerminal?: (path: string) => void;
+  onOpenVscode?: (path: string) => void;
 }) {
   const browser = useFileBrowser(host.id, true);
   if (browser.listing)
@@ -31,7 +31,7 @@ export function RemoteDirectoryPicker({
         hostName={host.name || host.sshHost}
         listing={browser.listing}
         onClose={onClose}
-        openActions={{ terminal: onOpenTerminal, vscode: onOpenVscode }}
+        openActions={onOpenTerminal && onOpenVscode ? { terminal: onOpenTerminal, vscode: onOpenVscode } : undefined}
         onChoose={onChoose}
       />
     );

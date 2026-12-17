@@ -19,6 +19,7 @@ export function installTauriFixture() {
   const keys = new Set();
   let sequence = 0;
   let launchAtLogin = false;
+  const cloud = { target: null, enabled: false, busy: false, error: "", lastSync: 0, head: 0 };
   let settings = {
     theme: "light",
     accentColor: "blue",
@@ -33,6 +34,7 @@ export function installTauriFixture() {
   };
   const fixture = (window.fixture = {
     hosts,
+    cloud,
     logs: [],
     history: {},
     transferFolders: {},
@@ -104,6 +106,31 @@ export function installTauriFixture() {
     async invoke(command, args = {}) {
       fixture.requests.push({ command, ...args });
       switch (command) {
+        case "cloud_status":
+          return { ...cloud };
+        case "cloud_configure":
+          if (cloud.enabled) throw "Locked";
+          Object.assign(cloud, { target: args.target, encrypted: args.encrypted });
+          return;
+        case "cloud_disable":
+          cloud.enabled = false;
+          cloud.error = "";
+          return;
+        case "cloud_names":
+          return ["个人配置", "公司配置"];
+        case "cloud_sync":
+          if (cloud.error) throw cloud.error;
+          if (args.request.action === "activate") {
+            cloud.enabled = true;
+            cloud.head = 3;
+            cloud.lastSync = Date.now();
+          }
+          if (!cloud.enabled && args.request.action !== "preview") throw "Disabled";
+          return {
+            local: "example", head: 3, hosts: 4, forwards: 0, device: "Office-PC",
+            modified: Date.now(), source: "remote",
+            versions: [3, 2, 1].map(number => ({ number, uploaded: Date.now() - (3-number)*60000 })),
+          };
         case "list_hosts":
           return [...hosts];
         case "move_host": {
@@ -148,7 +175,7 @@ export function installTauriFixture() {
           return;
         }
         case "plugin:app|version":
-          return "0.4.5";
+          return "0.4.6-beta.1";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);
