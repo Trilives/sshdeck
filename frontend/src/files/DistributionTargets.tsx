@@ -191,7 +191,7 @@ export function DistributionTargets({
                           {h.id ? (
                             <Server
                               size={13}
-                              className="shrink-0 text-violet-400"
+                              className="shrink-0 text-blue-400"
                             />
                           ) : (
                             <Laptop

@@ -148,7 +148,6 @@ function RemoteHostCard(props: {
         expanded={props.expanded}
         compact={props.compact}
         dragHandle={props.dragHandle}
-        accentClassName="bg-violet-600/10 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"
         summary={
           !props.compact && (
             <span>
@@ -208,7 +207,7 @@ function RemoteHostCard(props: {
                   >
                     <FolderOpen
                       size={16}
-                      className="shrink-0 text-violet-500"
+                      className="shrink-0 text-blue-500"
                     />
                     <span className="min-w-0 flex-1">
                       <HistoryPath path={entry.label} />

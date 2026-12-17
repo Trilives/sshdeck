@@ -59,9 +59,6 @@ fn safe_host(s: &str) -> bool {
 
 pub fn validate(hosts: &[Host]) -> Result<(), String> {
     let mut ids = HashSet::new();
-    if hosts.is_empty() {
-        return Err("Empty profile / 配置为空".into());
-    }
     for h in hosts {
         validate_host_connection(h)?;
         if Uuid::parse_str(&h.id).is_err()
@@ -99,7 +96,9 @@ impl Snapshot {
     pub fn decode(bytes: &[u8], password: &[u8]) -> Result<Self, String> {
         let doc: Self = serde_json::from_slice(&crypto::decode(bytes, password)?)
             .map_err(|e| format!("Invalid snapshot / 无效配置: {e}"))?;
-        if doc.schema != 1
+        // Only schema 2 explicitly represents an empty profile. Never treat
+        // an empty legacy snapshot as a request to remove all hosts.
+        if doc.schema != if doc.hosts.is_empty() { 2 } else { 1 }
             || doc.modified <= 0
             || doc.modified > crate::util::now_millis() + 86_400_000
         {
@@ -124,9 +123,9 @@ fn same_endpoint(a: &Host, b: &Host) -> bool {
         && a.ssh_user == b.ssh_user
 }
 
-// Replace the entire profile. Preserve machine-specific credentials, the local
-// sync connection and history references even on a newly enrolled computer.
-pub fn localize(incoming: &[Host], local: &[Host], server: &Host) -> Result<Vec<Host>, String> {
+// The sync connection lives separately. Profiles may use different addresses
+// for the same host, but credentials must never follow an address change.
+pub fn localize(incoming: &[Host], local: &[Host]) -> Result<Vec<Host>, String> {
     let mut out = portable(incoming);
     let mut used = HashSet::new();
     for h in &mut out {
@@ -138,17 +137,11 @@ pub fn localize(incoming: &[Host], local: &[Host], server: &Host) -> Result<Vec<
             })
         });
         if let Some(old) = matched {
-            if old.id == server.id && (!same_endpoint(h, old) || h.proxy_jump != old.proxy_jump) {
-                return Err("Sync server differs / 同步服务器地址不一致，请检查配置".into());
-            }
             h.id = old.id.clone();
             used.insert(h.id.clone());
-            if same_endpoint(h, old) {
+            if same_endpoint(h, old) && h.proxy_jump == old.proxy_jump {
                 h.extra_options = old.extra_options.clone();
                 h.identity_file = old.identity_file.clone();
-                if h.id == server.id {
-                    h.ssh_host = old.ssh_host.clone();
-                }
             }
             for f in &mut h.forwards {
                 f.last_activity_at = old
@@ -158,9 +151,6 @@ pub fn localize(incoming: &[Host], local: &[Host], server: &Host) -> Result<Vec<
                     .and_then(|x| x.last_activity_at);
             }
         }
-    }
-    if !used.contains(&server.id) {
-        out.push(server.clone());
     }
     for (i, h) in out.iter_mut().enumerate() {
         h.manual_order = Some(i);
@@ -193,10 +183,14 @@ mod tests {
         h.forwards[0].last_activity_at = Some(789);
         assert_eq!(signature(&[h.clone()]), signature(&other));
         other[0].id = Uuid::new_v4().to_string();
-        let restored = localize(&other, &[h.clone()], &h).unwrap();
+        let restored = localize(&other, &[h.clone()]).unwrap();
         assert_eq!(restored[0].id, h.id);
         assert_eq!(restored[0].identity_file, h.identity_file);
         assert_eq!(restored[0].forwards[0].last_activity_at, Some(789));
+        other[0].id = h.id.clone();
+        other[0].ssh_host = "travel.example.org".into();
+        let travel = localize(&other, &[h]).unwrap();
+        assert!(travel[0].identity_file.is_empty() && travel[0].extra_options.is_empty());
         other[0].extra_options = "-v".into();
         assert!(validate(&other).is_err());
     }

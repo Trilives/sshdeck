@@ -19,7 +19,10 @@ export function installTauriFixture() {
   const keys = new Set();
   let sequence = 0;
   let launchAtLogin = false;
-  const cloud = { target: null, enabled: false, busy: false, error: "", lastSync: 0, head: 0 };
+  const cloud = { target: null, active: null, profiles: [], enabled: false, busy: false, error: "", lastSync: 0, head: 0 };
+  const profiles = ["个人配置","公司配置"].map((name,i) => ({
+    name, head: 3+i, modified: Date.now(), hosts: 4, encrypted: false,
+  }));
   let settings = {
     theme: "light",
     accentColor: "blue",
@@ -110,27 +113,45 @@ export function installTauriFixture() {
           return { ...cloud };
         case "cloud_configure":
           if (cloud.enabled) throw "Locked";
-          Object.assign(cloud, { target: args.target, encrypted: args.encrypted });
+          cloud.target = args.target;
+          cloud.server = hosts.find(h => h.id === args.target.hostId);
+          cloud.profiles = args.choices.map(({name,seed,encrypted}) => ({
+            name, seed, encrypted, selected: true, cached: cloud.profiles.some(p => p.name === name && p.cached),
+          }));
           return;
         case "cloud_disable":
           cloud.enabled = false;
           cloud.error = "";
           return;
         case "cloud_names":
-          return ["个人配置", "公司配置"];
-        case "cloud_sync":
+          return profiles;
+        case "cloud_switch":
+          if (!cloud.profiles.some(p => p.name === args.name && p.cached)) throw "Not cached";
+          cloud.active = args.name;
+          cloud.target = { ...cloud.target, name: args.name };
+          return;
+        case "cloud_sync": {
           if (cloud.error) throw cloud.error;
           if (args.request.action === "activate") {
             cloud.enabled = true;
+            cloud.active = cloud.target.name;
+            cloud.profiles = cloud.profiles.map(p => ({...p, cached: true, seed: null}));
             cloud.head = 3;
             cloud.lastSync = Date.now();
           }
           if (!cloud.enabled && args.request.action !== "preview") throw "Disabled";
+          const batch = cloud.profiles.map(({name,seed}) => ({
+            name, head: profiles.find(p => p.name === name)?.head ?? 0, modified: Date.now(),
+            hosts: seed?.kind === "blank" ? 0 : 4, forwards: 0, device: "Office-PC",
+            source: seed?.kind === "existing" ? "remote" : "local",
+          }));
           return {
+            batch, name: cloud.target.name,
             local: "example", head: 3, hosts: 4, forwards: 0, device: "Office-PC",
             modified: Date.now(), source: "remote",
             versions: [3, 2, 1].map(number => ({ number, uploaded: Date.now() - (3-number)*60000 })),
           };
+        }
         case "list_hosts":
           return [...hosts];
         case "move_host": {
@@ -175,7 +196,7 @@ export function installTauriFixture() {
           return;
         }
         case "plugin:app|version":
-          return "0.4.6-beta.2";
+          return "0.4.6-beta.3";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);

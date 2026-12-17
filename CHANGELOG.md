@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6-beta.3
+
+- Select multiple named profiles on one saved SSH server. Create a profile from local hosts, a remote copy or a blank list, and review each version before enabling sync.
+- Switch downloaded profiles in Settings even when offline. Keep host lists, forwarding rules, history and the last active profile on this device. Sync selected profiles independently with five previous versions each.
+- Fix purple icons in Remote Connections, host pickers and file distribution when another accent is selected.
+
 ## 0.4.6-beta.2
 
 - Keep SSHDeck responsive while VS Code updates. Launch and history checks run in the background and skip a locked VS Code history database.

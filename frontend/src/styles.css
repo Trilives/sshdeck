@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  input[type="checkbox"], input[type="radio"] {
+    accent-color: rgb(var(--accent-600));
+  }
+}
+
 .host-layout {
   container: host-layout / inline-size;
 }

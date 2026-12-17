@@ -1,3 +1,5 @@
+import { ProfileChoices, priorChoices, choicesValid, type Cached, type Listing } from "./ProfileChoices";
+import { Select } from "./ui/select";
 import { SettingToggle } from "./SettingToggle";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -14,7 +16,9 @@ type Target = { hostId: string; name: string; root: string };
 type Status = {
   target: Target | null;
   enabled: boolean;
-  encrypted: boolean;
+  profiles: Cached[];
+  server: Host | null;
+  active: string | null;
   busy: boolean;
   error: string;
   lastSync: number;
@@ -22,6 +26,8 @@ type Status = {
   dirty: boolean;
 };
 type Report = {
+  batch?: Report[];
+  name: string;
   source: "local" | "remote" | "current";
   local: string;
   head: number;
@@ -76,10 +82,38 @@ export function CloudSync({ lang, hosts, onSynced }: Props) {
       setPending(false);
     }
   }
-  const host = hosts.find((h) => h.id === status?.target?.hostId);
+  const [switching, setSwitching] = useState("");
+  const [switchError, setSwitchError] = useState("");
+  const selected = status?.profiles?.filter((p) => p.selected) ?? [];
+  const caches = selected.filter((p) => p.cached);
+  const active = caches.find((p) => p.name === status?.active);
+  async function choose(name: string, disconnect = false) {
+    const running = hosts.some((h) => h.forwards.some((f) => f.status === "running"));
+    if (!disconnect && running) {
+      setSwitching(name);
+      return;
+    }
+    setSwitching("");
+    setSwitchError("");
+    setPending(true);
+    try {
+      await invoke("cloud_switch", { name, disconnect });
+      await onSynced();
+      await update();
+    } catch (e) {
+      if (!disconnect && String(e).includes("Disconnect forwards")) setSwitching(name);
+      else setSwitchError(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
+  const host = status?.server ?? hosts.find((h) => h.id === status?.target?.hostId);
   const ready = !!(host && status?.target);
   const summary = ready
-    ? [host.name || host.sshHost, status.target!.name].join(" · ")
+    ? [
+        host.name || host.sshHost,
+        l("已选 " + selected.length + " 套配置", selected.length + " profiles selected"),
+      ].join(" · ")
     : l("先配置同步服务器和名称，再开启云同步。", "Choose a server and profile before enabling sync.");
   const hint = error || (status?.enabled ? status.error : "");
   return (
@@ -119,6 +153,53 @@ export function CloudSync({ lang, hosts, onSynced }: Props) {
           </>
         }
       />
+      {ready && (
+        <label className="mt-4 grid grid-cols-[160px_240px] items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300">
+          {l("当前配置", "Current profile")}
+          <Select
+            value={active?.name ?? ""}
+            disabled={pending || !caches.length}
+            onChange={(e) => void choose(e.target.value)}
+          >
+            {!active && (
+              <option disabled value="">
+                {status?.active ?? l("开启后可切换", "Enable sync to download")}
+              </option>
+            )}
+            {caches.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
+      {switchError && (
+        <p role="alert" className="ml-44 mt-1 text-xs text-rose-600">
+          {switchError}
+        </p>
+      )}
+      {switching && (
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-6 backdrop-blur-sm">
+          <Card role="dialog" aria-modal="true" className="w-full max-w-sm space-y-4">
+            <CardTitle>{l("切换当前配置", "Switch profile")}</CardTitle>
+            <p className="break-all text-sm">
+              {l(
+                "切换到「" + switching + "」会断开正在运行的转发，是否继续？",
+                "Disconnect running forwards and switch to " + switching + "?",
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button autoFocus variant="secondary" onClick={() => setSwitching("")}>
+                {l("取消", "Cancel")}
+              </Button>
+              <Button onClick={() => void choose(switching, true)}>
+                {l("断开并切换", "Disconnect and switch")}
+              </Button>
+            </div>
+          </Card>
+        </ModalOverlay>
+      )}
       {enrolling && status?.target && (
         <EnableDialog
           lang={lang}
@@ -219,36 +300,35 @@ function EnableDialog({
         </header>
         {preview ? (
           <>
-            <div className={panel + " space-y-2"}>
-              <div className="flex items-center justify-between gap-2">
-                <strong className="truncate">{target.name}</strong>
-                <span className="shrink-0 rounded-lg bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
-                  {l("将同步版本", "Version to sync")} #{preview.head + (preview.source === "local" ? 1 : 0)}
-                </span>
-              </div>
-              <p>
-                {preview.hosts} {l("台主机", "hosts")} · {preview.forwards} {l("条转发", "forwards")}
-              </p>
-              <p className={muted + " break-all"}>
-                {preview.device || l("本机", "This device")} ·{" "}
-                {preview.modified ? date(preview.modified, lang) : l("首次创建", "New profile")}
-              </p>
+            <div className="max-h-72 space-y-2 overflow-auto">
+              {(preview.batch ?? [preview]).map((row) => (
+                <div key={row.name} className={panel + " space-y-1"}>
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="truncate">{row.name || target.name}</strong>
+                    <span className="shrink-0 rounded-lg bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                      {l("将同步版本", "Version to sync")} #{row.head + (row.source === "local" ? 1 : 0)}
+                    </span>
+                  </div>
+                  <p>
+                    {row.hosts} {l("台主机", "hosts")} · {row.forwards} {l("条转发", "forwards")}
+                  </p>
+                  <p className={muted + " break-all"}>
+                    {row.source === "local"
+                      ? l("本机创建", "Publish local changes")
+                      : row.source === "current"
+                        ? l("已是最新", "Up to date")
+                        : l("采用云端版本", "Use cloud version")}{" "}
+                    · {row.device || l("本机", "This device")} ·{" "}
+                    {row.modified ? date(row.modified, lang) : l("首次创建", "New profile")}
+                  </p>
+                </div>
+              ))}
             </div>
-            <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
-              {preview.source === "local"
-                ? l(
-                    "将以本机配置创建新的云端版本，其他设备会自动同步。",
-                    "This device will publish the next version for all devices.",
-                  )
-                : preview.source === "remote"
-                  ? l(
-                      "将先备份本机，再用此云端版本替换本机的主机和转发规则。",
-                      "Your hosts and forwards will be backed up, then replaced with this cloud version.",
-                    )
-                  : l(
-                      "本机与云端版本一致，开启后将自动同步后续修改。",
-                      "This device is up to date. Future edits will sync automatically.",
-                    )}
+            <p className={muted}>
+              {l(
+                "替换已有数据前会先备份。各套配置独立同步，可在「当前配置」中离线切换。",
+                "Existing data is backed up before replacement. Switch between downloaded profiles offline in Current profile.",
+              )}
             </p>
           </>
         ) : error ? (
@@ -314,27 +394,34 @@ function SyncDialog({
   const l = copy(lang);
   const locked = status.enabled;
   const [target, setTarget] = useState(status.target ?? initial);
-  const [encrypted, setEncrypted] = useState(status.encrypted);
-  const [passphrase, setPassphrase] = useState("");
-  const [repeat, setRepeat] = useState("");
+  const [choices, setChoices] = useState(() => priorChoices(status.profiles ?? []));
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [browse, setBrowse] = useState(false);
-  const [names, setNames] = useState<string[]>();
+  const [names, setNames] = useState<Listing[]>();
   const [report, setReport] = useState<Report>();
   const [confirm, setConfirm] = useState<number>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(locked ? status.error : "");
   const [message, setMessage] = useState("");
-  const host = hosts.find((h) => h.id === target.hostId);
+  const available =
+    status.server && !hosts.some((h) => h.id === status.server!.id) ? [status.server, ...hosts] : hosts;
+  const host = available.find((h) => h.id === target.hostId);
   const busy = pending || status.busy;
-  const same =
-    target.hostId === status.target?.hostId &&
-    target.root === status.target.root &&
-    target.name === status.target.name;
-  const needSecret = encrypted && !(same && status.encrypted);
-  const mismatch = encrypted && passphrase !== repeat;
-  const valid = host && target.name.trim() && target.root.trim() && !mismatch && (!needSecret || passphrase);
+  const saved =
+    target.hostId === status.target?.hostId && target.root === status.target.root
+      ? (status.profiles ?? [])
+      : [];
+  const valid = host && target.root.trim() && choicesValid(choices, saved);
+  function changeTarget(next: Target) {
+    setTarget(next);
+    setNames(undefined);
+    setChoices(
+      next.hostId === status.target?.hostId && next.root === status.target.root
+        ? priorChoices(status.profiles)
+        : [],
+    );
+  }
   const ssh = password || null;
   async function perform(task: () => Promise<void>) {
     if (pending) return;
@@ -355,20 +442,37 @@ function SyncDialog({
   function list(next: Target, pw: string | null) {
     if (!next.hostId || !next.root.trim()) return;
     void perform(async () => {
-      const options = await invoke<string[]>("cloud_names", {
+      const options = await invoke<Listing[]>("cloud_names", {
         hostId: next.hostId,
         root: next.root.trim(),
         password: pw,
       });
       setNames(options);
+      setChoices((old) =>
+        old.map((row) => {
+          const found = options.find((r) => r.name === row.name);
+          return found ? { ...row, seed: { kind: "existing" as const }, encrypted: found.encrypted } : row;
+        }),
+      );
     });
   }
+  const initialList = useRef(false);
+  useEffect(() => {
+    if (!locked && target.hostId && !initialList.current) {
+      initialList.current = true;
+      list(target, null);
+    }
+  }, []);
   function save() {
     void perform(async () => {
       await invoke("cloud_configure", {
-        target: { ...target, root: target.root.trim(), name: target.name.trim() },
-        encrypted,
-        passphrase: encrypted ? passphrase : "",
+        target: { ...target, root: target.root.trim(), name: choices[0].name },
+        choices: choices.map(({ name, seed, encrypted, passphrase }) => ({
+          name,
+          seed,
+          encrypted,
+          passphrase: encrypted ? passphrase : "",
+        })),
       });
       await update();
       onClose();
@@ -434,7 +538,7 @@ function SyncDialog({
               <CardTitle>{title}</CardTitle>
               <p className={muted}>
                 {locked
-                  ? l("关闭云同步后可修改服务器和配置名称。", "Turn off sync to edit the server and profile.")
+                  ? l("关闭云同步后可修改服务器和同步范围。", "Turn off sync to edit the server and profile.")
                   : l(
                       "多台设备使用相同的服务器、目录和名称即可同步。",
                       "Use the same server, directory and name on all devices.",
@@ -452,74 +556,23 @@ function SyncDialog({
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800">
                   <HostPicker
                     remoteOnly
-                    hosts={hosts}
+                    hosts={available}
                     value={target.hostId}
                     disabled={busy}
                     language={lang}
                     onChange={(hostId) => {
                       const next = { ...target, hostId };
-                      setTarget(next);
+                      changeTarget(next);
                       setPassword("");
                       setNames(undefined);
                       list(next, null);
                     }}
                   />
                 </div>
-                {!hosts.length && (
+                {!available.length && (
                   <p className={muted}>
                     {l("请先在「远程连接」添加主机。", "Add a host in Remote Connections first.")}
                   </p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="profile-name" className="font-medium">
-                  {l("配置名称", "Profile name")}
-                </label>
-                <div className="flex gap-2">
-                  <Input
-                    id="profile-name"
-                    list="cloud-profiles"
-                    placeholder={l("输入新名称或选择已有配置", "Type a new name or choose a profile")}
-                    value={target.name}
-                    onChange={(e) => setTarget({ ...target, name: e.target.value })}
-                  />
-                  <datalist id="cloud-profiles">
-                    {names?.map((n) => (
-                      <option key={n} value={n} />
-                    ))}
-                  </datalist>
-                  <Button
-                    variant="secondary"
-                    disabled={!host || busy}
-                    onClick={() => list(target, ssh)}
-                    aria-label={l("读取远程配置列表", "List remote profiles")}
-                    title={l("读取远程配置列表", "List remote profiles")}
-                    className="w-10 shrink-0 px-0"
-                  >
-                    <RefreshCw size={16} className={pending ? "animate-spin" : ""} />
-                  </Button>
-                </div>
-                {names && (
-                  <div className="flex max-h-20 flex-wrap gap-1 overflow-auto">
-                    {names.length ? (
-                      names.map((n) => (
-                        <button
-                          key={n}
-                          onClick={() => setTarget({ ...target, name: n })}
-                          className="max-w-full truncate rounded-lg bg-slate-100 px-2 py-1 text-xs hover:text-blue-600 dark:bg-slate-800"
-                        >
-                          {n}
-                        </button>
-                      ))
-                    ) : (
-                      <span className={muted}>
-                        {l(
-                          "目录中暂无配置，开启后将创建。",
-                          "No profiles yet. Enabling sync will create one.",
-                        )}
-                      </span>
-                    )}
-                  </div>
                 )}
               </div>
               <details className="space-y-2" open={target.root !== initial.root || undefined}>
@@ -533,7 +586,7 @@ function SyncDialog({
                     disabled={busy}
                     onChange={(e) => {
                       setNames(undefined);
-                      setTarget({ ...target, root: e.target.value });
+                      changeTarget({ ...target, root: e.target.value });
                     }}
                   />
                   <Button
@@ -547,52 +600,22 @@ function SyncDialog({
                   </Button>
                 </div>
               </details>
-              <div className="space-y-2">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={encrypted}
-                    onChange={(e) => setEncrypted(e.target.checked)}
-                  />
-                  {l("加密远程配置", "Encrypt cloud profile")}
-                </label>
-                {encrypted && (
-                  <>
-                    <Input
-                      type="password"
-                      autoComplete="new-password"
-                      value={passphrase}
-                      placeholder={
-                        needSecret
-                          ? l("同步密码", "Sync password")
-                          : l("留空沿用已保存的密码", "Leave empty to keep password")
-                      }
-                      onChange={(e) => setPassphrase(e.target.value)}
-                    />
-                    {passphrase && (
-                      <Input
-                        type="password"
-                        autoComplete="new-password"
-                        value={repeat}
-                        placeholder={l("确认同步密码", "Confirm sync password")}
-                        onChange={(e) => setRepeat(e.target.value)}
-                      />
-                    )}
-                    <p className={muted}>
-                      {mismatch
-                        ? l("两次密码不一致。", "Passwords do not match.")
-                        : l(
-                            "密码受当前 Windows 账户保护。其他设备需要相同密码，遗忘后无法恢复。",
-                            "Protected by your Windows account. Other devices need this password. Lost passwords cannot be recovered.",
-                          )}
-                    </p>
-                  </>
-                )}
-              </div>
-              <p className={panel + " " + muted}>
+              {host && (
+                <ProfileChoices
+                  key={target.hostId + target.root}
+                  lang={lang}
+                  choices={choices}
+                  setChoices={setChoices}
+                  saved={saved}
+                  remote={names}
+                  busy={busy}
+                  refresh={() => list(target, ssh)}
+                />
+              )}
+              <p className={muted}>
                 {l(
-                  "主机和转发规则自动同步，密钥、SSH 密码和额外参数保留在本机。首次加入已有配置会先备份本机，再使用云端版本。之后各设备以最后修改的版本为准。",
-                  "Sync hosts and forwards. Keys, SSH passwords and extra arguments stay local. On first use an existing profile replaces local hosts after backup. A new profile starts with your local hosts.",
+                  "勾选的配置会在开启后同步到本机。取消勾选仅停止同步，保留已有缓存和云端数据。",
+                  "Selected profiles sync after activation. Unchecking a profile leaves local and remote data intact.",
                 )}
               </p>
             </>
@@ -755,8 +778,7 @@ function SyncDialog({
           onClose={() => setBrowse(false)}
           onChoose={(root) => {
             const next = { ...target, root };
-            setTarget(next);
-            setNames(undefined);
+            changeTarget(next);
             setBrowse(false);
             list(next, ssh);
           }}

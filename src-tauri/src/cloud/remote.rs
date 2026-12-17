@@ -51,7 +51,15 @@ fn root_path(s: &mut Sftp, root: &str, create: bool) -> Result<Option<String>, S
     Ok(Some(path))
 }
 
-pub fn names(s: &mut Sftp, root: &str) -> Result<Vec<String>, String> {
+#[derive(Serialize)]
+pub struct Listing {
+    pub name: String,
+    pub head: u32,
+    pub modified: u64,
+    pub encrypted: bool,
+    pub hosts: Option<usize>,
+}
+pub fn names(s: &mut Sftp, root: &str) -> Result<Vec<Listing>, String> {
     let Some(base) = root_path(s, root, false)? else {
         return Ok(vec![]);
     };
@@ -61,15 +69,36 @@ pub fn names(s: &mut Sftp, root: &str) -> Result<Vec<String>, String> {
             continue;
         }
         let path = format!("{}/{}", base.trim_end_matches('/'), name);
-        if s.list(&path).is_ok_and(|items| {
-            items
-                .iter()
-                .any(|(f, a)| a.is_file() && sequence(f).is_some())
-        }) {
-            names.push(name);
-        }
+        let Ok(items) = s.list(&path) else {
+            continue;
+        };
+        let Some((head, modified)) = items
+            .into_iter()
+            .filter(|(_, a)| a.is_file())
+            .filter_map(|(f, a)| sequence(&f).map(|n| (n, a.modified.saturating_mul(1000))))
+            .max()
+        else {
+            continue;
+        };
+        let latest = format!("{path}/{}", filename(head));
+        let bytes = read_file(s, &latest)?;
+        let encrypted = super::crypto::encrypted(&bytes);
+        let hosts = if encrypted {
+            None
+        } else {
+            super::Snapshot::decode(&bytes, &[])
+                .ok()
+                .map(|v| v.hosts.len())
+        };
+        names.push(Listing {
+            name,
+            head,
+            modified,
+            encrypted,
+            hosts,
+        });
     }
-    names.sort();
+    names.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(names)
 }
 

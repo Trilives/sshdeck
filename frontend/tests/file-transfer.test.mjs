@@ -359,6 +359,7 @@ test("appearance saves independently and system mode responds to live changes", 
 
     for (const [label, accent, background] of [
       ["紫色", "violet", "rgb(124, 58, 237)"],
+      ["蓝色", "blue", "rgb(37, 99, 235)"],
       ["深橙", "orange", "rgb(166, 54, 13)"],
       ["青绿", "teal", "rgb(20, 100, 94)"],
       ["朴素", "monochrome", "rgb(23, 23, 23)"],
@@ -370,6 +371,10 @@ test("appearance saves independently and system mode responds to live changes", 
         return document.documentElement.dataset.accent === accent &&
           active && getComputedStyle(active).backgroundColor === background;
       }, { accent, background });
+      await page.getByRole("button", { name: "远程连接", exact: true }).click();
+      const icon = page.locator('button[aria-expanded] svg.lucide-server').first();
+      assert.equal(await icon.evaluate(el => getComputedStyle(el).color), background);
+      await settings.click();
     }
 
     await page.reload();
@@ -403,8 +408,13 @@ test("cloud sync requires setup, locks the target and restores a shared version"
     assert.ok(await button("保存配置").isDisabled());
     await dialog.locator("button[aria-expanded]").click();
     await button("Remote ready 127.0.0.1").click();
-    await button("个人配置").click();
+    assert.equal(await dialog.locator("svg.lucide-server").first().evaluate(el => getComputedStyle(el).color), "rgb(37, 99, 235)");
+    await dialog.getByRole("checkbox", { name: "个人配置" }).check();
+    await dialog.getByRole("checkbox", { name: "公司配置" }).check();
+    await button("新建配置").click();
     await page.getByLabel("配置名称", {exact:true}).fill("我的配置");
+    await page.getByLabel("配置来源").selectOption("blank");
+    await button("添加").click();
     await button("保存配置").click();
     await dialog.waitFor({state:"hidden"});
     assert.ok(!await toggle.isChecked());
@@ -415,11 +425,28 @@ test("cloud sync requires setup, locks the target and restores a shared version"
     await page.evaluate(() => { window.fixture.cloud.error = ""; });
     await button("重试").click();
     await dialog.getByText("将同步版本 #3").waitFor();
+    await dialog.getByText("将同步版本 #4").waitFor();
+    await dialog.getByText("将同步版本 #1").waitFor();
     await button("取消").click();
     assert.ok(!await toggle.isChecked());
     await toggle.press("Space");
     await button("确认开启").click();
     await dialog.waitFor({state:"hidden"});
+    const current = page.getByRole("combobox", {name:"当前配置"});
+    assert.equal(await current.inputValue(), "个人配置");
+    const calls = () => page.evaluate(() => window.fixture.requests.filter(x => x.command === "cloud_sync").length);
+    const before = await calls();
+    await page.evaluate(() => { window.fixture.cloud.error = "Offline"; });
+    async function switchTo(name) {
+      await current.selectOption(name);
+      await page.waitForFunction(value => window.fixture.cloud.active === value, name);
+      await page.waitForFunction(value => [...document.querySelectorAll("select")].some(el => el.value === value), name);
+    }
+    await switchTo("公司配置");
+    await switchTo("我的配置");
+    await switchTo("个人配置");
+    assert.equal(await calls(), before);
+    await page.evaluate(() => { window.fixture.cloud.error = ""; });
     await button("管理").click();
     assert.equal(await dialog.getByRole("textbox").count(), 0);
     assert.equal(await dialog.getByText(/上传本机配置|拉取远程配置/).count(), 0);
@@ -435,8 +462,10 @@ test("cloud sync requires setup, locks the target and restores a shared version"
     assert.equal(await page.getByText("Offline").count(), 0);
     assert.equal(await dialog.count(), 0);
     await toggle.press("Space");
+    await switchTo("公司配置");
     await button("配置").click();
-    assert.equal(await page.getByLabel("配置名称", { exact:true }).inputValue(), "我的配置");
+    assert.ok(await dialog.getByRole("checkbox", {name:"公司配置"}).isChecked());
+    assert.ok(await dialog.getByRole("checkbox", {name:"我的配置"}).isChecked());
     assert.deepEqual(errors, []);
   }, { connectLocal: false }));
 

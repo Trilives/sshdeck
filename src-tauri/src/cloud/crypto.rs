@@ -8,6 +8,9 @@ use ring::{
 use std::num::NonZeroU32;
 
 const MAGIC: &[u8] = b"SSHDeck-v1\0";
+pub fn encrypted(bytes: &[u8]) -> bool {
+    bytes.starts_with(MAGIC)
+}
 const BAD: &str = "Cannot decrypt profile / 同步密码不正确或文件已损坏";
 
 pub fn hash(bytes: &[u8]) -> String {

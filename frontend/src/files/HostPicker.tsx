@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Check, ChevronDown, Laptop, Search, Server } from "lucide-react";
 import type { Host, Language } from "../types";
 import { ft } from "./i18n";
-import { cn } from "../lib/utils";
 
 export function HostPicker({
   hosts,
@@ -42,14 +41,7 @@ export function HostPicker({
         className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
         aria-expanded={open}
       >
-        <span
-          className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
-            value
-              ? "bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"
-              : "bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300",
-          )}
-        >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
           {value || remoteOnly ? <Server size={17} /> : <Laptop size={17} />}
         </span>
         <span className="min-w-0 flex-1">
@@ -109,7 +101,7 @@ export function HostPicker({
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
-                  <Server size={15} className="shrink-0 text-violet-500" />
+                  <Server size={15} className="shrink-0 text-blue-500" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">
                       {h.name || h.sshHost}
