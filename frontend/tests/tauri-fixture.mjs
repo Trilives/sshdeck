@@ -175,7 +175,7 @@ export function installTauriFixture() {
           return;
         }
         case "plugin:app|version":
-          return "0.4.6-beta.1";
+          return "0.4.6-beta.2";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);
