@@ -1,4 +1,4 @@
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
 use crate::model::{Forward, Host, HostView, TunnelStatus};
@@ -25,7 +25,12 @@ fn record_port_open(state: &AppState, host: &Host, forward: &Forward, app: &AppH
     if let Err(error) = save_forward_activity(state, &host.id, &forward.id) {
         state.add_log("warning", format!("Could not save forward activity: {error}"), Some(app));
     }
-    state.merge_vscode_history(&host.id, &host.ssh_host);
+    let app = app.clone();
+    let host_id = host.id.clone();
+    let ip = host.ssh_host.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AppState>().merge_vscode_history(&host_id, &ip);
+    });
 }
 
 fn save_forward_activity(state: &AppState, host_id: &str, forward_id: &str) -> Result<(), String> {

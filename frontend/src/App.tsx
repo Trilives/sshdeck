@@ -708,16 +708,15 @@ export function App() {
 
   // Open a remote path in VS Code (empty path = direct connect, via the backend's empty-path fallback).
   async function openVscodePath(host: Host, path: string) {
+    setHistoryDialog(null);
     try {
       if (!(await ensureVscode())) return;
-      setHistoryDialog(null);
       const result = await api.vscodeOpenPath(host.id, path.trim());
       if (path.trim()) void refreshRemoteHistory(host);
       if (result.addedToConfig) {
         setNotice(t(language, "vscodeAddedToConfig").replace("{alias}", result.alias));
       }
     } catch (err) {
-      setHistoryDialog(null);
       setError(String(err));
     }
   }
@@ -728,13 +727,12 @@ export function App() {
       await openVscodePath(host, entry.label);
       return;
     }
+    setHistoryDialog(null);
     try {
       if (!(await ensureVscode())) return;
-      setHistoryDialog(null);
       await api.vscodeOpen(entry.uri, host.id, entry.label);
       void refreshRemoteHistory(host);
     } catch (err) {
-      setHistoryDialog(null);
       setError(String(err));
     }
   }

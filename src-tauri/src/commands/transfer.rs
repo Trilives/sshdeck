@@ -207,7 +207,9 @@ pub fn export_hosts_to_ssh_config(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    let existing = fs::read_to_string(&path).unwrap_or_default();
+    let _guard = crate::sshconfig::CONFIG_WRITER.try_lock()
+        .map_err(|_| "SSH config busy. Retry shortly. / SSH 配置正在使用，请稍后重试。")?;
+    let existing = crate::sshconfig::read_for_update(&path)?;
     // The managed block is wholly rewritten by this app, so it doesn't count as a conflict; only dedup against entries outside it.
     let outside_ips: std::collections::HashSet<String> = parse_ssh_config(&strip_managed_block(&existing))
         .iter()
