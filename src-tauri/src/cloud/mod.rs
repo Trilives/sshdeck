@@ -2,6 +2,7 @@
 //! Only the current profile is loaded into the live SSHDeck workspace.
 mod crypto;
 mod profile;
+pub mod profiles;
 mod remote;
 #[cfg(test)]
 mod tests;
@@ -58,30 +59,13 @@ struct Config {
     #[serde(default)]
     selected: bool,
     #[serde(default)]
-    seed: Option<Seed>,
+    local_name: String,
     protected: Vec<u8>,
     head: u32,
     modified: i64,
     signature: String,
     dirty: bool,
     last_sync: i64,
-}
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Seed {
-    Current,
-    Blank,
-    Copy { name: String },
-    Existing,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Choice {
-    name: String,
-    seed: Seed,
-    encrypted: bool,
-    passphrase: String,
 }
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Library {
@@ -149,11 +133,7 @@ impl Library {
 #[serde(rename_all = "camelCase")]
 struct ProfileInfo {
     name: String,
-    selected: bool,
-    cached: bool,
-    encrypted: bool,
-    head: u32,
-    seed: Option<Seed>,
+    remote: Option<String>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -185,7 +165,22 @@ impl Cloud {
     pub fn load(dir: &Path) -> Self {
         let path = dir.join("cloud.json");
         let (config, error) = match Library::load(dir, path.clone()) {
-            Ok(c) => (c, String::new()),
+            Ok(mut c) => {
+                let changed = c.normalize();
+                let hosts = directory(dir, c.active).join("hosts.json");
+                if !hosts.exists()
+                    && c.current()
+                        .is_some_and(|p| !p.selected && p.signature.is_empty())
+                {
+                    let _ = write_json(hosts, &Vec::<Host>::new());
+                }
+                let error = if changed {
+                    write_json(path.clone(), &c).err().unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                (c, error)
+            }
             Err(e) => (Library::default(), e),
         };
         Self {
@@ -207,9 +202,7 @@ impl Cloud {
         let state = self.inner.lock().map_err(lock_error)?;
         let lib = &state.config;
         let active = lib.current();
-        let chosen = active
-            .filter(|p| p.selected)
-            .or_else(|| lib.selected().next());
+        let chosen = active.filter(|p| p.selected);
         let mut server = lib.server.clone();
         if let Some(h) = &mut server {
             h.extra_options.clear();
@@ -217,26 +210,22 @@ impl Cloud {
         }
         Ok(Status {
             enabled: lib.enabled,
-            target: chosen.and_then(|p| lib.target(&p.name).ok()),
+            target: lib.target(chosen.map_or("", |p| &p.name)).ok(),
             server,
             profiles: lib
                 .profiles
                 .iter()
                 .map(|p| ProfileInfo {
-                    name: p.name.clone(),
-                    selected: p.selected,
-                    cached: p.head > 0,
-                    encrypted: !p.protected.is_empty(),
-                    head: p.head,
-                    seed: p.seed.clone(),
+                    name: p.local_name.clone(),
+                    remote: p.selected.then(|| p.name.clone()),
                 })
                 .collect(),
-            active: active.filter(|p| p.head > 0).map(|p| p.name.clone()),
+            active: active.map(|p| p.local_name.clone()),
             busy: self.operation.try_lock().is_err(),
             error: state.error.clone(),
             last_sync: chosen.map_or(0, |p| p.last_sync),
             head: chosen.map_or(0, |p| p.head),
-            dirty: lib.profiles.iter().any(|p| p.selected && p.dirty),
+            dirty: chosen.is_some_and(|p| p.dirty),
         })
     }
     fn save(&self, c: Library, due: Option<Instant>) -> Result<(), String> {
@@ -264,9 +253,10 @@ impl Cloud {
         }
         p.signature = sig;
         p.modified = now_millis().max(p.modified + 1);
-        // Never overwrite an existing cloud profile before first enrollment.
-        p.dirty = p.head > 0;
-        rt.due = Some(Instant::now() + Duration::from_secs(5));
+        p.dirty = p.selected;
+        if p.selected {
+            rt.due = Some(Instant::now() + Duration::from_secs(5));
+        }
         if let Err(e) = write_json(self.path.clone(), &rt.config) {
             rt.error = e;
         }
@@ -296,76 +286,37 @@ fn connection(state: &AppState, id: &str) -> Result<Host, String> {
     Ok(host)
 }
 #[tauri::command]
-pub fn cloud_configure(
-    target: Target,
-    choices: Vec<Choice>,
-    state: State<AppState>,
-) -> Result<(), String> {
-    configure(&state, target, choices)
+pub fn cloud_configure(target: Target, detach: bool, state: State<AppState>) -> Result<(), String> {
+    configure(&state, target, detach)
 }
-fn configure(state: &AppState, target: Target, choices: Vec<Choice>) -> Result<(), String> {
+fn configure(state: &AppState, target: Target, detach: bool) -> Result<(), String> {
     let cloud = &state.cloud;
     let _guard = cloud.operation.try_lock().map_err(|_| BUSY)?;
     let server = connection(state, &target.host_id)?;
-    let hosts = state.hosts.lock().map_err(lock_error)?;
+    let _hosts = state.hosts.lock().map_err(lock_error)?;
     let mut lib = cloud.inner.lock().map_err(lock_error)?.config.clone();
     if lib.enabled {
         return Err(LOCKED.into());
     }
-    if !remote::valid_root(&target.root) || choices.is_empty() {
-        return Err(MISSING.into());
+    if !remote::valid_root(&target.root) {
+        return Err("Invalid directory / 远程目录无效".into());
     }
-    let same = lib.root == target.root
-        && lib
-            .server
-            .as_ref()
-            .is_some_and(|h| binding(h) == binding(&server));
-    // A different server/root gets a new cache namespace, never the old clock.
-    if !same {
-        lib.profiles.clear();
+    if lib.selected().next().is_some()
+        && (lib.root != target.root
+            || lib
+                .server
+                .as_ref()
+                .is_none_or(|old| old.id != server.id || binding(old) != binding(&server)))
+    {
+        if !detach {
+            return Err("Confirm unlink / 请确认解除原有云端关联".into());
+        }
+        for p in &mut lib.profiles {
+            p.detach();
+        }
     }
     lib.root = target.root;
     lib.server = Some(server);
-    for p in &mut lib.profiles {
-        p.selected = false;
-    }
-    for choice in choices {
-        if !remote::valid_name(&choice.name) || lib.selected().any(|p| p.name == choice.name) {
-            return Err("Invalid or duplicate name / 名称无效或重复".into());
-        }
-        let pos = lib.profiles.iter().position(|p| p.name == choice.name);
-        let p = if let Some(i) = pos {
-            &mut lib.profiles[i]
-        } else {
-            let first = lib.profiles.is_empty() && lib.active.is_none();
-            lib.profiles.push(Config {
-                id: if first { None } else { Some(Uuid::new_v4()) },
-                name: choice.name,
-                signature: if first {
-                    signature(&hosts)
-                } else {
-                    String::new()
-                },
-                ..Default::default()
-            });
-            lib.profiles.last_mut().unwrap()
-        };
-        p.selected = true;
-        if p.head == 0 {
-            p.seed = Some(choice.seed);
-        }
-        if !choice.encrypted {
-            p.protected.clear();
-        } else if !choice.passphrase.is_empty() {
-            p.protected = crypto::protect(choice.passphrase.as_bytes(), true)?;
-        } else if p.protected.is_empty() {
-            return Err(format!(
-                "Sync password required / 请填写同步密码 · {}",
-                p.name
-            ));
-        }
-    }
-    lib.profiles.retain(|p| p.selected || p.head > 0);
     cloud.save(lib, None)
 }
 #[tauri::command]
@@ -386,7 +337,16 @@ pub async fn cloud_names(
 ) -> Result<Vec<remote::Listing>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let host = connection(&state, &host_id)?;
+        let host = state
+            .cloud
+            .inner
+            .lock()
+            .map_err(lock_error)?
+            .config
+            .server
+            .clone()
+            .filter(|h| h.id == host_id)
+            .ok_or(MISSING)?;
         let mut s = Sftp::connect(
             &host,
             password.as_deref(),
@@ -506,9 +466,10 @@ fn switch_local(state: &AppState, name: &str) -> Result<(), String> {
     let mut hosts = state.hosts.lock().map_err(lock_error)?;
     let mut lib = state.cloud.inner.lock().map_err(lock_error)?.config.clone();
     let p = lib
-        .selected()
-        .find(|p| p.name == name && p.head > 0)
-        .ok_or(MISSING)?;
+        .profiles
+        .iter()
+        .find(|p| p.local_name == name)
+        .ok_or(CHANGED)?;
     if lib.active == p.id {
         return Ok(());
     }
@@ -593,10 +554,8 @@ fn prepare(
     let key = crypto::protect(&p.protected, false)?;
     let mut local: Vec<Host> = if p.id == lib.active {
         active.to_vec()
-    } else if p.head > 0 {
-        read_json(directory(&state.data_dir, p.id).join("hosts.json"))?
     } else {
-        active.to_vec()
+        read_json(directory(&state.data_dir, p.id).join("hosts.json"))?
     };
     if p.head > 0 && signature(&local) != p.signature {
         return Err(CHANGED.into());
@@ -606,40 +565,6 @@ fn prepare(
     } else {
         None
     };
-    if p.head == 0 {
-        match (&p.seed, head) {
-            (Some(Seed::Existing), 0) => {
-                return Err("Remote profile missing / 远程配置不存在".into())
-            }
-            (Some(Seed::Blank), 0) => local.clear(),
-            (Some(Seed::Copy { name }), 0) => {
-                if !remote::valid_name(name) || name == &p.name {
-                    return Err(MISSING.into());
-                }
-                let source = Folder::inspect(s, &lib.target(name)?, false)?;
-                let bytes = source.read(s, source.head())?;
-                let source_key = if crypto::encrypted(&bytes) {
-                    if let Some(src) = lib
-                        .profiles
-                        .iter()
-                        .find(|other| other.name == *name && !other.protected.is_empty())
-                    {
-                        crypto::protect(&src.protected, false)?
-                    } else {
-                        key.clone()
-                    }
-                } else {
-                    vec![]
-                };
-                let original = Snapshot::decode(&bytes, &source_key)?;
-                local = profile::localize(&original.hosts, active)?;
-            }
-            (Some(Seed::Current | Seed::Blank | Seed::Copy { .. }), _) if head > 0 => {
-                return Err("Name already exists / 同名配置已存在，请刷新".into())
-            }
-            _ => (),
-        }
-    }
     let mut action = match req.action {
         Action::Auto | Action::Preview | Action::Activate => decide(p, current.as_ref(), head)?,
         a => a,
@@ -776,19 +701,12 @@ fn sync_inner(
             return Err(CHANGED.into());
         }
     }
-    let preferred = lib
-        .current()
-        .filter(|p| p.selected)
-        .or_else(|| lib.selected().next())
-        .ok_or(MISSING)?
-        .id;
     let previous = lib.active;
-    let replacing = preferred != previous
-        || plans.iter().any(|v| {
-            lib.profiles[v.index].id == previous
-                && v.action != Action::Idle
-                && signature(&v.hosts) != active_sig
-        });
+    let replacing = plans.iter().any(|v| {
+        lib.profiles[v.index].id == previous
+            && v.action != Action::Idle
+            && signature(&v.hosts) != active_sig
+    });
     if replacing && !state.tunnels.try_lock().map_err(|_| BUSY)?.is_empty() {
         if req.action != Action::Auto {
             return Err(RUNNING.into());
@@ -880,20 +798,13 @@ fn sync_inner(
         p.head = plan.report.head;
         p.modified = plan.modified;
         p.dirty = false;
-        p.seed = None;
         p.last_sync = now_millis();
     }
     lib.enabled = true;
-    lib.active = preferred;
-    if previous != preferred {
-        let new_hosts = read_json(directory(&state.data_dir, preferred).join("hosts.json"))?;
-        install(state, &mut hosts, lib, new_hosts)?;
-    } else {
-        if let Some(next) = next {
-            *hosts = next;
-        }
-        state.cloud.save(lib, None)?;
+    if let Some(next) = next {
+        *hosts = next;
     }
+    state.cloud.save(lib, None)?;
     if errors.is_empty() {
         Ok(Report::default())
     } else {

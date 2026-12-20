@@ -396,6 +396,37 @@ test("appearance saves independently and system mode responds to live changes", 
     assert.deepEqual(errors, []);
   }));
 
+test("local profiles work without SSH, support copying and protect the active profile", () =>
+  withPage(async (page,errors)=>{
+    const button = name => page.getByRole("button", { name, exact: true });
+    await button("设置").click();
+    const current=button("当前配置");
+    assert.equal(await current.textContent(),"默认配置");
+    await current.click();
+    await button("新建本地配置").click();
+    await page.getByLabel("配置名称",{exact:true}).fill("临时");
+    await button("创建并切换").click();
+    await page.getByTitle("临时",{exact:true}).waitFor();
+    await current.click();
+    await button("管理配置").click();
+    assert.ok(await button("删除本地配置 临时").isDisabled());
+    await button("重命名 临时").click();
+    await page.getByLabel("配置名称",{exact:true}).fill("外出");
+    await button("保存").click();
+    await button("复制 外出").click();
+    assert.equal(await page.getByLabel("配置来源").inputValue(),"外出");
+    await button("创建并切换").click();
+    await page.getByTitle("外出 副本",{exact:true}).waitFor();
+    await current.click();
+    await button("管理配置").click();
+    await button("删除本地配置 外出").click();
+    await button("删除本地配置").click();
+    await button("复制 外出 副本").waitFor();
+    assert.equal(await button("复制 外出").count(),0);
+    assert.equal(await page.evaluate(()=>window.fixture.requests.some(x=>["cloud_names","profile_link","cloud_sync"].includes(x.command))),false);
+    assert.deepEqual(errors,[]);
+  }, {connectLocal:false}));
+
 test("cloud sync requires setup, locks the target and restores a shared version", () =>
   withPage(async (page, errors) => {
     await page.setViewportSize({ width: 980, height: 640 });
@@ -409,13 +440,22 @@ test("cloud sync requires setup, locks the target and restores a shared version"
     await dialog.locator("button[aria-expanded]").click();
     await button("Remote ready 127.0.0.1").click();
     assert.equal(await dialog.locator("svg.lucide-server").first().evaluate(el => getComputedStyle(el).color), "rgb(37, 99, 235)");
+    await button("保存配置").click();
+    await dialog.waitFor({state:"hidden"});
+    const current=button("当前配置");
+    assert.ok(await toggle.isDisabled());
+    await current.click();
+    await button("上传当前配置到云端").click();
+    await page.getByLabel("云端名称").fill("我的配置");
+    await button("上传并关联").click();
+    await dialog.waitFor({state:"hidden"});
+    assert.equal(await current.locator("svg.lucide-cloud").count(),1);
+    await current.click();
+    assert.equal(await button("上传当前配置到云端").count(),0);
+    await button("从云端添加配置").click();
     await dialog.getByRole("checkbox", { name: "个人配置" }).check();
     await dialog.getByRole("checkbox", { name: "公司配置" }).check();
-    await button("新建配置").click();
-    await page.getByLabel("配置名称", {exact:true}).fill("我的配置");
-    await page.getByLabel("配置来源").selectOption("blank");
-    await button("添加").click();
-    await button("保存配置").click();
+    await button("添加 (2)").click();
     await dialog.waitFor({state:"hidden"});
     assert.ok(!await toggle.isChecked());
     await page.evaluate(() => { window.fixture.cloud.error = "Offline"; });
@@ -432,18 +472,18 @@ test("cloud sync requires setup, locks the target and restores a shared version"
     await toggle.press("Space");
     await button("确认开启").click();
     await dialog.waitFor({state:"hidden"});
-    const current = page.getByRole("combobox", {name:"当前配置"});
-    assert.equal(await current.inputValue(), "个人配置");
+    assert.equal(await current.textContent(), "默认配置");
     const calls = () => page.evaluate(() => window.fixture.requests.filter(x => x.command === "cloud_sync").length);
     const before = await calls();
     await page.evaluate(() => { window.fixture.cloud.error = "Offline"; });
     async function switchTo(name) {
-      await current.selectOption(name);
+      await current.click();
+      await button(name).click();
       await page.waitForFunction(value => window.fixture.cloud.active === value, name);
-      await page.waitForFunction(value => [...document.querySelectorAll("select")].some(el => el.value === value), name);
+      await page.getByTitle(name,{exact:true}).waitFor();
     }
     await switchTo("公司配置");
-    await switchTo("我的配置");
+    await switchTo("默认配置");
     await switchTo("个人配置");
     assert.equal(await calls(), before);
     await page.evaluate(() => { window.fixture.cloud.error = ""; });
@@ -463,9 +503,14 @@ test("cloud sync requires setup, locks the target and restores a shared version"
     assert.equal(await dialog.count(), 0);
     await toggle.press("Space");
     await switchTo("公司配置");
-    await button("配置").click();
-    assert.ok(await dialog.getByRole("checkbox", {name:"公司配置"}).isChecked());
-    assert.ok(await dialog.getByRole("checkbox", {name:"我的配置"}).isChecked());
+    assert.equal(await current.locator("svg.lucide-cloud").count(),1);
+    await current.click();
+    await button("管理配置").click();
+    await button("解除云端关联 公司配置").click();
+    await button("解除云端关联").click();
+    await button("复制 公司配置").waitFor();
+    await button("关闭").click();
+    assert.equal(await current.locator("svg.lucide-cloud").count(),0);
     assert.deepEqual(errors, []);
   }, { connectLocal: false }));
 

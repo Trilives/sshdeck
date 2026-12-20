@@ -237,8 +237,8 @@ export const guideSections = {
       {
         title: ["云同步与回退", "Cloud sync and restore"],
         body: [
-          "在「设置」的「云同步」旁点击「配置」，选择已保存的主机，勾选多套配置，也可用本机配置、云端副本或空白列表新建。保存并开启时核对每套版本。用「当前配置」切换已下载的主机和转发，离线也能切换。免密登录可在后台同步，各套配置以最后修改为准。「管理」可将当前配置的最近 5 份备份之一恢复为所有设备的最新版。先关闭同步再修改选择，取消勾选会保留云端数据。",
-          "In Settings, choose Configure beside Cloud sync. Select a saved server and check the profiles you want. Create profiles from local hosts, a remote copy or an empty list. Save and review each version when enabling sync. Use Current profile to switch downloaded hosts and forwards offline. With SSH keys, selected profiles sync quietly and the latest edit wins separately for each one. Manage restores one of five backups of the current profile across devices. Turn off sync to change selections. Unchecking keeps remote data.",
+          "首次使用会创建「默认配置」。在「设置 → 当前配置」中可离线新建、切换、复制和管理配置。需要同步时，在「云同步」旁点击「配置」并保存服务器，再从「当前配置」上传本机配置或从云端多选添加。云图标表示已关联。开启同步前核对各套版本，免密登录可在后台同步，最后修改的版本优先。关闭同步会保留关联。「管理」可将当前云端配置的最近 5 份备份之一恢复为所有设备的最新版。",
+          "SSHDeck starts with a local profile. Under Settings → Current profile, create, switch, copy and manage profiles offline. To sync, use Configure beside Cloud sync to save a server, then upload the current profile or add profiles from the cloud. Cloud icons mark linked profiles. Check versions before enabling sync. SSH keys allow background sync and the latest edit wins per profile. Turning sync off keeps links. Manage restores one of five previous versions of the current cloud profile across devices.",
         ],
       },
       {
