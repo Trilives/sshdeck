@@ -149,7 +149,7 @@ function UpdateSection(props: {
   const busy = update.status === "checking" || update.status === "downloading" || update.status === "restarting";
 
   return (
-    <div className="mt-2 grid grid-cols-[160px_1fr] items-start gap-4 border-t border-slate-200/70 pt-5 text-sm dark:border-slate-800">
+    <div id="software-update" tabIndex={-1} className="mt-2 grid grid-cols-[160px_1fr] items-start gap-4 outline-none border-t border-slate-200/70 pt-5 text-sm dark:border-slate-800">
       <span className="font-medium text-slate-600 dark:text-slate-300">{t(lang, "updates")}</span>
       <div className="space-y-3">
         <div className="text-slate-500 dark:text-slate-400">
@@ -158,7 +158,7 @@ function UpdateSection(props: {
 
         <label className="flex items-center gap-3 text-slate-600 dark:text-slate-300">
           <span className="w-32 font-medium">{t(lang, "updateChannel")}</span>
-          <Select value={props.updateChannel} onChange={(e) => props.onSetChannel(e.target.value as UpdateChannel)} className="w-40">
+          <Select value={props.updateChannel} disabled={update.status === "downloading" || update.status === "restarting"} onChange={(e) => props.onSetChannel(e.target.value as UpdateChannel)} className="w-40">
             <option value="stable">{t(lang, "channelStable")}</option>
             <option value="preview">{t(lang, "channelPreview")}</option>
           </Select>
@@ -172,6 +172,7 @@ function UpdateSection(props: {
           </Select>
         </label>
 
+        <p className="text-xs text-slate-500 dark:text-slate-400">{t(lang, "weeklyCheck")}</p>
         {update.status === "checking" && <p className="text-slate-500 dark:text-slate-400">{t(lang, "checkingUpdate")}</p>}
         {update.status === "uptodate" && <p className="text-emerald-600 dark:text-emerald-400">{t(lang, "upToDate")}</p>}
         {update.status === "downloading" && <p className="text-slate-500 dark:text-slate-400">{t(lang, "downloadingUpdate")}</p>}

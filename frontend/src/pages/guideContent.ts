@@ -217,6 +217,67 @@ export const guideSections = {
       },
     ],
   },
+  profiles: {
+    title: ["配置与云同步", "Profiles and cloud sync"],
+    items: [
+      {
+        title: ["为不同网络创建配置", "Create a profile for each network"],
+        body: [
+          "首次打开时，已有主机和转发都在「默认配置」里。想在公司和外出时用不同的地址，可在「设置 → 当前配置 → 新建本地配置」选择复制现有配置，命名为「外出」，点击「创建并切换」后再改地址。也可以从空白配置开始。",
+          "Start with the default local profile. For a different network, open Settings → Current profile → New local profile. Copy your office profile, name it Travel, then choose Create and switch before editing addresses. You can also start empty.",
+        ],
+      },
+      {
+        title: ["离线切换配置", "Switch profiles offline"],
+        body: [
+          "在「当前配置」里选择要用的配置。对勾表示正在使用，云图标表示已关联云端。切换无需联网，重启会记住上次选择。请先等待文件传输结束，有运行中的转发时会提示确认断开。",
+          "Choose a profile under Current profile. A checkmark shows the active profile and a cloud icon marks a linked one. Switching works offline and your choice survives a restart. Finish file transfers first and confirm before disconnecting running forwards.",
+        ],
+      },
+      {
+        title: ["选择同步服务器", "Choose a sync server"],
+        body: [
+          "在「设置 → 云同步」旁点击「配置」，选择已保存的 SSH 主机，确认远程目录后保存。多台电脑要使用同一台服务器和目录。后台同步需要免密登录。更换服务器或目录前先关闭云同步，确认后会解除原有关联。",
+          "In Settings, select Configure beside Cloud sync. Choose a saved SSH host and save the remote folder. Use the same server and folder on each device. Background sync needs passwordless SSH. Turn off sync before changing the server or folder and confirm unlinking the old profiles.",
+        ],
+      },
+      {
+        title: ["上传当前配置", "Upload the current profile"],
+        body: [
+          "在「当前配置」中选中本地配置，再打开菜单，点击「上传当前配置到云端」，填写未使用的云端名称，点击「上传并关联」。同步内容包括主机和转发规则，私钥和 SSH 密码留在本机。若选择加密，请保存好同步密码。",
+          "Select a local profile, reopen the menu and choose Upload current profile. Enter an unused cloud name and select Upload and link. Sync includes hosts and forwarding rules. Private keys and SSH passwords stay local. If you enable encryption, keep the profile password safe.",
+        ],
+      },
+      {
+        title: ["在另一台电脑添加配置", "Add profiles on another computer"],
+        body: [
+          "设置好同一台同步服务器后，打开「当前配置 → 从云端添加配置」，勾选一套或多套配置。加密的配置需填写同步密码。添加后可在菜单中切换。本地重名时会自动加编号，原配置会保留。",
+          "Set up the same server, then choose Current profile → Add from cloud. Select one or more profiles and enter passwords for encrypted ones. Switch to a downloaded profile from the menu. Duplicate names get a number so the original stays intact.",
+        ],
+      },
+      {
+        title: ["开启和暂停同步", "Enable or pause sync"],
+        body: [
+          "开启「云同步」时需连接服务器并确认各套版本。所有已关联配置在后台分别同步，每套以最后修改的整份配置为准。连接失败时只在开关旁显示灰点，仍可离线使用。关闭开关可暂停同步并保留关联。",
+          "Enable Cloud sync while connected and review the versions. Each linked profile syncs independently in the background. The latest edit wins for the entire profile. A small dot beside the switch indicates a problem. You can still work offline. Turn sync off to pause it and keep the links.",
+        ],
+      },
+      {
+        title: ["管理本机配置", "Manage local profiles"],
+        body: [
+          "打开「当前配置 → 管理配置」可以复制、重命名、解除关联或删除。改名只影响本机。解除关联会保留本机和云端两份数据。要删除当前配置，请先切换到另一套。删除会清除本机的历史和备份，云端副本仍保留。",
+          "Open Current profile → Manage profiles to duplicate, rename, unlink or delete. Renaming only changes the local label. Unlinking keeps both copies. Switch away before deleting a profile. Deletion removes local history and backups but leaves the cloud copy intact.",
+        ],
+      },
+      {
+        title: ["回退到历史版本", "Restore a previous version"],
+        body: [
+          "切换到要恢复的云端配置，开启云同步，点击开关旁的「管理」。每套配置最多保留 5 份备份。核对版本号和时间，点击「回退」并确认。恢复的内容会成为云端最新版，其他使用这套配置的电脑也会同步回退。",
+          "Switch to the linked profile, enable Cloud sync and choose Manage beside the switch. Each profile keeps up to five backups. Check the version and date, then select Restore and confirm. The restored copy becomes the latest version on every device using that profile.",
+        ],
+      },
+    ],
+  },
   settings: {
     title: ["设置与更新", "Settings and updates"],
     items: [
@@ -235,13 +296,6 @@ export const guideSections = {
         ],
       },
       {
-        title: ["云同步与回退", "Cloud sync and restore"],
-        body: [
-          "首次使用会创建「默认配置」。在「设置 → 当前配置」中可离线新建、切换、复制和管理配置。需要同步时，在「云同步」旁点击「配置」并保存服务器，再从「当前配置」上传本机配置或从云端多选添加。云图标表示已关联。开启同步前核对各套版本，免密登录可在后台同步，最后修改的版本优先。关闭同步会保留关联。「管理」可将当前云端配置的最近 5 份备份之一恢复为所有设备的最新版。",
-          "SSHDeck starts with a local profile. Under Settings → Current profile, create, switch, copy and manage profiles offline. To sync, use Configure beside Cloud sync to save a server, then upload the current profile or add profiles from the cloud. Cloud icons mark linked profiles. Check versions before enabling sync. SSH keys allow background sync and the latest edit wins per profile. Turning sync off keeps links. Manage restores one of five previous versions of the current cloud profile across devices.",
-        ],
-      },
-      {
         title: ["置顶和调整主机顺序", "Pin and reorder hosts"],
         body: [
           "「远程连接」和「端口转发」共用主机顺序，置顶主机排在前面。默认可长按置顶按钮右侧的手柄，在同组内拖动。开启「自动排序主机」后，最近编辑的主机排在同组顶部，修改端口转发仍保留主机位置。历史路径按最近使用排序。",
@@ -251,8 +305,8 @@ export const guideSections = {
       {
         title: ["软件更新", "Software updates"],
         body: [
-          "在「设置」的「软件更新」里选择「稳定版」或「预览版」，然后「检查更新」。安装版可点击「下载并安装」，也可开启「自动更新」。免安装版下载新版 ZIP 后替换原目录即可更新。",
-          "In Settings, open Software Update, choose Stable or Preview, and select Check for updates. In an installed copy, use Download & install or turn on Automatic updates. For the portable edition, download a new ZIP and replace the extracted folder.",
+          "每 7 天只对所选通道静默检查一次更新。点击应用名右下角的 NEW 可查看新版本。也可以在「设置」的「软件更新」里选择「稳定版」或「预览版」，然后「检查更新」。安装版可点击「下载并安装」，也可开启「自动更新」。免安装版下载新版 ZIP 后替换原目录即可更新。",
+          "SSHDeck quietly checks only the selected channel every 7 days. Click NEW beside the app name to view an update. To check manually, open Settings → Software Update, choose Stable or Preview, and select Check for updates. In an installed copy, use Download & install or turn on Automatic updates. For the portable edition, download a new ZIP and replace the extracted folder.",
         ],
       },
     ],

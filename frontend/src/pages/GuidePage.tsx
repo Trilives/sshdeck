@@ -70,8 +70,10 @@ export function GuidePage({ language }: { language: Language }) {
           </div>
         </GuidePanel>
         <GuidePanel section={guideSections.monitoring} locale={locale} />
-        <GuidePanel section={guideSections.settings} locale={locale} />
       </div>
+
+      <GuidePanel section={guideSections.profiles} locale={locale} wide />
+      <GuidePanel section={guideSections.settings} locale={locale} wide />
     </div>
   );
 }

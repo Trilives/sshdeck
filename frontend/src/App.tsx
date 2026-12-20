@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { api } from "./api";
+import { useUpdates } from "./lib/useUpdates";
 import { forwardWebUrl, isDirectoryHistory } from "./lib/utils";
 import { t } from "./i18n";
 import { AppSidebar, type AppPage } from "./components/AppSidebar";
@@ -16,7 +17,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { GuidePage } from "./pages/GuidePage";
 import { FileTransferPage } from "./pages/FileTransferPage";
 import { FileTransferBoundary } from "./files/FileTransferBoundary";
-import type { AppSettings, CriticalErrorPayload, Forward, HistoryEntry, Host, LogEntry, LogLevel, UpdateChannel, UpdateState } from "./types";
+import type { AppSettings, CriticalErrorPayload, Forward, HistoryEntry, Host, LogEntry, LogLevel } from "./types";
 
 const defaultSettings: AppSettings = { theme: "light", accentColor: "blue", language: "zh-CN", logLevel: "info", closeBehavior: "ask", autoSortHosts: false, twoColumnHosts: false, autoUpdate: false, updateChannel: "stable" };
 
@@ -97,11 +98,9 @@ export function App() {
   // Close-button prompt (minimize to tray vs quit); `active` = forwards still running.
   const [closePrompt, setClosePrompt] = useState<{ active: boolean } | null>(null);
   const shownCriticalErrors = useRef(new Set<string>());
-  // In-app auto-update (Settings page): current version, flow state, and the pending Update handle to install.
   const [appVersion, setAppVersion] = useState("");
-  const [update, setUpdate] = useState<UpdateState>({ status: "idle" });
-  const [updateDismissed, setUpdateDismissed] = useState(false);
-  const didStartupUpdateCheck = useRef(false);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const { update, checkForUpdate, installUpdate } = useUpdates(appVersion, settingsReady ? settings : null);
 
   const language = settings.language;
   const modalOpen = Boolean(
@@ -175,14 +174,6 @@ export function App() {
     void getVersion().then(setAppVersion).catch(() => {});
   }, []);
 
-  // One startup update check: with auto-update on, install silently; otherwise surface a banner on Home.
-  useEffect(() => {
-    if (didStartupUpdateCheck.current) return;
-    didStartupUpdateCheck.current = true;
-    void startupUpdateCheck();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   useEffect(() => {
     void refreshAll();
   }, []);
@@ -201,6 +192,7 @@ export function App() {
       const [nextSettings] = await Promise.all([api.getSettings(), refreshHosts()]);
       settingsSnapshot.current = nextSettings;
       setSettings(nextSettings);
+      setSettingsReady(true);
       await refreshLogs(nextSettings.logLevel);
     } catch (err) {
       setError(String(err));
@@ -772,49 +764,10 @@ export function App() {
     }
   }
 
-  // ---- In-app auto-update (channel-aware; check/install run in Rust) ----
-  // Runs once at startup. Reads the freshest settings (state may still be default at mount), then either
-  // installs automatically or leaves an "available" update for the Home banner / Settings.
-  async function startupUpdateCheck() {
-    try {
-      const settings = await api.getSettings();
-      const found = await api.checkUpdate(settings.updateChannel);
-      if (!found) return;
-      if (settings.autoUpdate) {
-        await installUpdate(settings.updateChannel);
-      } else {
-        setUpdateDismissed(false);
-        setUpdate({ status: "available", version: found.version, notes: found.notes });
-      }
-    } catch {
-      /* Silent on startup; the user can still check manually in Settings. */
-    }
-  }
-
-  async function checkForUpdate() {
-    setUpdate({ status: "checking" });
-    try {
-      const found = await api.checkUpdate(settings.updateChannel);
-      if (found) {
-        setUpdateDismissed(false);
-        setUpdate({ status: "available", version: found.version, notes: found.notes });
-      } else {
-        setUpdate({ status: "uptodate" });
-      }
-    } catch (err) {
-      setUpdate({ status: "error", error: String(err) });
-    }
-  }
-
-  // The Rust command re-checks the channel, downloads/installs, and relaunches (so this call won't return on success).
-  async function installUpdate(channel: UpdateChannel) {
-    setUpdate({ status: "downloading", version: update.version });
-    try {
-      await api.installUpdate(channel);
-      setUpdate({ status: "restarting", version: update.version });
-    } catch (err) {
-      setUpdate({ status: "error", error: String(err) });
-    }
+  function openSoftwareUpdate() {
+    setForwardHostPickerOpen(false);
+    setPage("settings");
+    requestAnimationFrame(() => document.getElementById("software-update")?.focus());
   }
 
   const dialogProps = {
@@ -836,23 +789,18 @@ export function App() {
     <main className="h-screen overflow-hidden bg-slate-50/90 text-slate-950 backdrop-blur-xl transition duration-300 dark:bg-[#090d18]/90 dark:text-slate-50">
       <ToastNotifications language={language} error={error} notice={notice} setError={setError} setNotice={setNotice} />
       <div className="flex h-full min-h-0">
-        <AppSidebar language={language} page={page} onNavigate={(nextPage) => {
-          setForwardHostPickerOpen(false);
-          setPage(nextPage);
-        }} />
+        <AppSidebar
+          language={language}
+          page={page}
+          newVersion={update.status === "available" ? update.version : undefined}
+          onOpenUpdate={openSoftwareUpdate}
+          onNavigate={(nextPage) => {
+            setForwardHostPickerOpen(false);
+            setPage(nextPage);
+          }}
+        />
 
         <section className="host-layout min-h-0 min-w-0 flex-1 overflow-y-auto p-6">
-          {page === "dashboard" && update.status === "available" && !updateDismissed && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700 dark:border-blue-950 dark:bg-blue-950/40 dark:text-blue-200">
-              <span className="whitespace-pre-wrap">{t(language, "updateBannerText").replace("{version}", update.version ?? "")}</span>
-              <div className="flex shrink-0 items-center gap-2">
-                <button onClick={() => installUpdate(settings.updateChannel)} className="rounded-lg bg-blue-600 px-3 py-1.5 font-medium text-white transition hover:bg-blue-500">
-                  {t(language, "updateNow")}
-                </button>
-                <button onClick={() => setUpdateDismissed(true)} className="text-blue-400 hover:text-blue-600">✕</button>
-              </div>
-            </div>
-          )}
           <div className="animate-[fadeIn_220ms_ease-out]">
             <div className={page === "files" ? "" : "hidden"}>
               <FileTransferBoundary key={workspace.current} language={language}>
@@ -936,7 +884,7 @@ export function App() {
                 appVersion={appVersion}
                 update={update}
                 onCheckUpdate={checkForUpdate}
-                onInstallUpdate={() => installUpdate(settings.updateChannel)}
+                onInstallUpdate={installUpdate}
               />
             )}
             {page === "guide" && <GuidePage language={language} />}

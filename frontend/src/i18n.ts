@@ -255,11 +255,10 @@ const text = {
     updateAvailable: "发现新版本 {version}",
     releaseNotes: "更新说明",
     downloadInstall: "下载并安装",
-    updateNow: "立即更新",
     downloadingUpdate: "正在下载并安装更新…",
     restartingUpdate: "下载完成，正在重启应用…",
     updateFailed: "检查更新失败：{error}",
-    updateBannerText: "发现新版本 {version}，可前往「设置」查看更新说明。",
+    weeklyCheck: "每 7 天静默检查一次所选通道。发现新版本时，应用名旁会显示 NEW。",
 
     // Remote connection (terminal / VS Code, by remote path)
     historyTitle: "远程连接",
@@ -513,11 +512,10 @@ const text = {
     updateAvailable: "New version {version} available",
     releaseNotes: "Release notes",
     downloadInstall: "Download & install",
-    updateNow: "Update now",
     downloadingUpdate: "Downloading and installing update…",
     restartingUpdate: "Downloaded. Restarting the app…",
     updateFailed: "Update check failed: {error}",
-    updateBannerText: "New version {version} available — see Settings for release notes.",
+    weeklyCheck: "Checks the selected channel every 7 days. NEW appears beside the app name when an update is available.",
 
     // Remote connection (terminal / VS Code, by remote path)
     historyTitle: "Remote Connection",

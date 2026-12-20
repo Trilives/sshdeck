@@ -213,8 +213,14 @@ export function installTauriFixture() {
           fixture.pendingHostFingerprint = null;
           return;
         }
+        case "check_update": {
+          const version = sessionStorage.getItem("sshdeck.fixture.offer." + args.channel) ?? sessionStorage.getItem("sshdeck.fixture.offer");
+          if (fixture.holdUpdate) await new Promise(resolve => { fixture.releaseUpdate = resolve; });
+          if (version === "offline") throw "Offline";
+          return version ? {version, notes: "Release notes"} : null;
+        }
         case "plugin:app|version":
-          return "0.4.6-beta.4";
+          return sessionStorage.getItem("sshdeck.fixture.version") || "0.4.6-beta.5";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);
