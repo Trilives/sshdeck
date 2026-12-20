@@ -3606,7 +3606,7 @@ dependencies = [
 
 [[package]]
 name = "sshdeck"
-version = "0.4.6-beta.3"
+version = "0.4.6-beta.4"
 dependencies = [
  "base64 0.22.1",
  "chrono",

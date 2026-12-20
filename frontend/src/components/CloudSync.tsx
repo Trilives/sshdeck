@@ -1,5 +1,4 @@
-import { ProfileChoices, priorChoices, choicesValid, type Cached, type Listing } from "./ProfileChoices";
-import { Select } from "./ui/select";
+import { ProfilePicker, type Profile } from "./ProfilePicker";
 import { SettingToggle } from "./SettingToggle";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -16,7 +15,7 @@ type Target = { hostId: string; name: string; root: string };
 type Status = {
   target: Target | null;
   enabled: boolean;
-  profiles: Cached[];
+  profiles: Profile[];
   server: Host | null;
   active: string | null;
   busy: boolean;
@@ -84,9 +83,7 @@ export function CloudSync({ lang, hosts, onSynced }: Props) {
   }
   const [switching, setSwitching] = useState("");
   const [switchError, setSwitchError] = useState("");
-  const selected = status?.profiles?.filter((p) => p.selected) ?? [];
-  const caches = selected.filter((p) => p.cached);
-  const active = caches.find((p) => p.name === status?.active);
+  const selected = status?.profiles.filter((p) => p.remote) ?? [];
   async function choose(name: string, disconnect = false) {
     const running = hosts.some((h) => h.forwards.some((f) => f.status === "running"));
     if (!disconnect && running) {
@@ -112,16 +109,18 @@ export function CloudSync({ lang, hosts, onSynced }: Props) {
   const summary = ready
     ? [
         host.name || host.sshHost,
-        l("已选 " + selected.length + " 套配置", selected.length + " profiles selected"),
+        selected.length
+          ? l("已关联 " + selected.length + " 套配置", selected.length + " linked profiles")
+          : l("请在「当前配置」中上传或添加云端配置", "Upload or add a profile under Current profile"),
       ].join(" · ")
-    : l("先配置同步服务器和名称，再开启云同步。", "Choose a server and profile before enabling sync.");
+    : l("配置服务器后，可在「当前配置」中关联云端。", "Choose a server, then link a profile below.");
   const hint = error || (status?.enabled ? status.error : "");
   return (
     <div>
       <SettingToggle
         label={l("云同步", "Cloud sync")}
         checked={!!status?.enabled}
-        disabled={!status || pending || status.busy || (!ready && !status.enabled)}
+        disabled={!status || pending || status.busy || ((!ready || !selected.length) && !status.enabled)}
         description={summary}
         onChange={toggle}
         actions={
@@ -153,26 +152,18 @@ export function CloudSync({ lang, hosts, onSynced }: Props) {
           </>
         }
       />
-      {ready && (
-        <label className="mt-4 grid grid-cols-[160px_240px] items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300">
-          {l("当前配置", "Current profile")}
-          <Select
-            value={active?.name ?? ""}
-            disabled={pending || !caches.length}
-            onChange={(e) => void choose(e.target.value)}
-          >
-            {!active && (
-              <option disabled value="">
-                {status?.active ?? l("开启后可切换", "Enable sync to download")}
-              </option>
-            )}
-            {caches.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </label>
+      {status && (
+        <ProfilePicker
+          lang={lang}
+          profiles={status.profiles}
+          active={status.active}
+          target={status.target}
+          enabled={status.enabled}
+          disabled={pending}
+          configure={() => setOpen(true)}
+          update={update}
+          choose={choose}
+        />
       )}
       {switchError && (
         <p role="alert" className="ml-44 mt-1 text-xs text-rose-600">
@@ -314,7 +305,7 @@ function EnableDialog({
                   </p>
                   <p className={muted + " break-all"}>
                     {row.source === "local"
-                      ? l("本机创建", "Publish local changes")
+                      ? l("采用本机版本", "Publish local changes")
                       : row.source === "current"
                         ? l("已是最新", "Up to date")
                         : l("采用云端版本", "Use cloud version")}{" "}
@@ -394,11 +385,12 @@ function SyncDialog({
   const l = copy(lang);
   const locked = status.enabled;
   const [target, setTarget] = useState(status.target ?? initial);
-  const [choices, setChoices] = useState(() => priorChoices(status.profiles ?? []));
+  const [detach, setDetach] = useState(false);
+  const [mustDetach, setMustDetach] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [browse, setBrowse] = useState(false);
-  const [names, setNames] = useState<Listing[]>();
+
   const [report, setReport] = useState<Report>();
   const [confirm, setConfirm] = useState<number>();
   const [pending, setPending] = useState(false);
@@ -408,19 +400,15 @@ function SyncDialog({
     status.server && !hosts.some((h) => h.id === status.server!.id) ? [status.server, ...hosts] : hosts;
   const host = available.find((h) => h.id === target.hostId);
   const busy = pending || status.busy;
-  const saved =
-    target.hostId === status.target?.hostId && target.root === status.target.root
-      ? (status.profiles ?? [])
-      : [];
-  const valid = host && target.root.trim() && choicesValid(choices, saved);
+  const changing =
+    mustDetach ||
+    (status.profiles.some((p) => p.remote) &&
+      (target.hostId !== status.target?.hostId || target.root.trim() !== status.target.root));
+  const valid = host && target.root.trim() && (!changing || detach);
   function changeTarget(next: Target) {
     setTarget(next);
-    setNames(undefined);
-    setChoices(
-      next.hostId === status.target?.hostId && next.root === status.target.root
-        ? priorChoices(status.profiles)
-        : [],
-    );
+    setDetach(false);
+    setMustDetach(false);
   }
   const ssh = password || null;
   async function perform(task: () => Promise<void>) {
@@ -439,41 +427,17 @@ function SyncDialog({
       void update();
     }
   }
-  function list(next: Target, pw: string | null) {
-    if (!next.hostId || !next.root.trim()) return;
-    void perform(async () => {
-      const options = await invoke<Listing[]>("cloud_names", {
-        hostId: next.hostId,
-        root: next.root.trim(),
-        password: pw,
-      });
-      setNames(options);
-      setChoices((old) =>
-        old.map((row) => {
-          const found = options.find((r) => r.name === row.name);
-          return found ? { ...row, seed: { kind: "existing" as const }, encrypted: found.encrypted } : row;
-        }),
-      );
-    });
-  }
-  const initialList = useRef(false);
-  useEffect(() => {
-    if (!locked && target.hostId && !initialList.current) {
-      initialList.current = true;
-      list(target, null);
-    }
-  }, []);
   function save() {
     void perform(async () => {
-      await invoke("cloud_configure", {
-        target: { ...target, root: target.root.trim(), name: choices[0].name },
-        choices: choices.map(({ name, seed, encrypted, passphrase }) => ({
-          name,
-          seed,
-          encrypted,
-          passphrase: encrypted ? passphrase : "",
-        })),
-      });
+      try {
+        await invoke("cloud_configure", {
+          target: { ...target, root: target.root.trim(), name: "" },
+          detach,
+        });
+      } catch (e) {
+        if (String(e).includes("Confirm unlink")) setMustDetach(true);
+        throw e;
+      }
       await update();
       onClose();
     });
@@ -486,26 +450,19 @@ function SyncDialog({
   }
   const loaded = useRef<number>();
   useEffect(() => {
-    if (locked && loaded.current !== status.head && !busy) {
+    if (locked && target.name && loaded.current !== status.head && !busy) {
       loaded.current = status.head;
       void perform(inspect);
     }
   }, [locked, busy, status.head]);
-  function sync(version?: number) {
+  function restore(version: number) {
     void perform(async () => {
       setConfirm(undefined);
       await invoke("cloud_sync", {
-        request:
-          version === undefined
-            ? { action: "auto", password: ssh }
-            : { action: "rollback", version, password: ssh, head: report?.head, local: report?.local },
+        request: { action: "rollback", version, password: ssh, head: report?.head, local: report?.local },
       });
       await onSynced();
-      setMessage(
-        version !== undefined
-          ? l("已回退并发布为最新版。", "Restored and published as the latest version.")
-          : l("同步完成。", "Sync complete."),
-      );
+      setMessage(l("已回退并发布为最新版。", "Restored and published as the latest version."));
       await inspect();
     });
   }
@@ -538,10 +495,10 @@ function SyncDialog({
               <CardTitle>{title}</CardTitle>
               <p className={muted}>
                 {locked
-                  ? l("关闭云同步后可修改服务器和同步范围。", "Turn off sync to edit the server and profile.")
+                  ? l("关闭云同步后可修改服务器。", "Turn off sync to edit the server.")
                   : l(
-                      "多台设备使用相同的服务器、目录和名称即可同步。",
-                      "Use the same server, directory and name on all devices.",
+                      "保存后，在「当前配置」菜单上传本机配置或从云端添加。",
+                      "After saving, use Current profile to upload or add profiles.",
                     )}
               </p>
             </div>
@@ -564,8 +521,6 @@ function SyncDialog({
                       const next = { ...target, hostId };
                       changeTarget(next);
                       setPassword("");
-                      setNames(undefined);
-                      list(next, null);
                     }}
                   />
                 </div>
@@ -585,7 +540,6 @@ function SyncDialog({
                     value={target.root}
                     disabled={busy}
                     onChange={(e) => {
-                      setNames(undefined);
                       changeTarget({ ...target, root: e.target.value });
                     }}
                   />
@@ -600,25 +554,28 @@ function SyncDialog({
                   </Button>
                 </div>
               </details>
-              {host && (
-                <ProfileChoices
-                  key={target.hostId + target.root}
-                  lang={lang}
-                  choices={choices}
-                  setChoices={setChoices}
-                  saved={saved}
-                  remote={names}
-                  busy={busy}
-                  refresh={() => list(target, ssh)}
-                />
+              {changing && (
+                <label className="flex items-start gap-2 text-xs leading-5 text-amber-700 dark:text-amber-300">
+                  <input
+                    type="checkbox"
+                    checked={detach}
+                    onChange={(e) => setDetach(e.target.checked)}
+                    className="mt-1"
+                  />
+                  {l(
+                    "更换服务器或目录会解除所有云端关联。本机配置和原服务器数据都会保留，确认继续。",
+                    "Unlink all profiles to change server or folder. Keep all local and remote data.",
+                  )}
+                </label>
               )}
-              <p className={muted}>
-                {l(
-                  "勾选的配置会在开启后同步到本机。取消勾选仅停止同步，保留已有缓存和云端数据。",
-                  "Selected profiles sync after activation. Unchecking a profile leaves local and remote data intact.",
-                )}
-              </p>
             </>
+          ) : !target.name ? (
+            <p className={panel}>
+              {l(
+                "当前配置仅在本机使用。其他已关联配置会继续同步。请切换到云端配置后查看历史版本。",
+                "This profile is local. Linked profiles still sync. Switch to one to view its history.",
+              )}
+            </p>
           ) : (
             <>
               <div className={panel + " space-y-2"}>
@@ -720,7 +677,7 @@ function SyncDialog({
                     <Button variant="ghost" className={small} onClick={() => setConfirm(undefined)}>
                       {l("取消", "Cancel")}
                     </Button>
-                    <Button className={small} disabled={busy} onClick={() => sync(confirm)}>
+                    <Button className={small} disabled={busy} onClick={() => restore(confirm)}>
                       {l("确认", "Confirm")}
                     </Button>
                   </div>
@@ -728,7 +685,7 @@ function SyncDialog({
               )}
             </>
           )}
-          {host && (
+          {locked && target.name && host && (
             <details
               open={showPassword}
               onToggle={(e) => setShowPassword(e.currentTarget.open)}
@@ -751,7 +708,7 @@ function SyncDialog({
                 variant="secondary"
                 className={small}
                 disabled={busy}
-                onClick={() => (locked ? sync() : list(target, ssh))}
+                onClick={() => void perform(inspect)}
               >
                 {l("连接", "Connect")}
               </Button>
@@ -765,7 +722,7 @@ function SyncDialog({
             </Button>
             {!locked && (
               <Button disabled={!valid || busy} onClick={save}>
-                {l("保存配置", "Save profile")}
+                {l("保存配置", "Save server")}
               </Button>
             )}
           </footer>
@@ -780,7 +737,6 @@ function SyncDialog({
             const next = { ...target, root };
             changeTarget(next);
             setBrowse(false);
-            list(next, ssh);
           }}
         />
       )}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6-beta.4
+
+- Start with a local profile and switch, create, copy, rename or delete profiles offline. Existing hosts stay in place.
+- Set a sync server once, then upload the current profile under a new cloud name or add multiple cloud profiles without replacing local data. A cloud icon marks each linked profile.
+- Pause sync without losing links or unlink individual profiles while keeping both copies. Local renames leave cloud names unchanged.
+- Sync linked profiles independently while a local profile is active. Keep the current workspace selected during sync.
+
 ## 0.4.6-beta.3
 
 - Select multiple named profiles on one saved SSH server. Create a profile from local hosts, a remote copy or a blank list, and review each version before enabling sync.

@@ -19,7 +19,7 @@ export function installTauriFixture() {
   const keys = new Set();
   let sequence = 0;
   let launchAtLogin = false;
-  const cloud = { target: null, active: null, profiles: [], enabled: false, busy: false, error: "", lastSync: 0, head: 0 };
+  const cloud = { target: null, active: "默认配置", profiles: [{name:"默认配置",remote:null}], enabled: false, busy: false, error: "", lastSync: 0, head: 0 };
   const profiles = ["个人配置","公司配置"].map((name,i) => ({
     name, head: 3+i, modified: Date.now(), hosts: 4, encrypted: false,
   }));
@@ -110,15 +110,38 @@ export function installTauriFixture() {
       fixture.requests.push({ command, ...args });
       switch (command) {
         case "cloud_status":
-          return { ...cloud };
+          return structuredClone({...cloud, target:cloud.target && {...cloud.target, name:cloud.profiles.find(p=>p.name===cloud.active)?.remote??""}});
         case "cloud_configure":
           if (cloud.enabled) throw "Locked";
           cloud.target = args.target;
           cloud.server = hosts.find(h => h.id === args.target.hostId);
-          cloud.profiles = args.choices.map(({name,seed,encrypted}) => ({
-            name, seed, encrypted, selected: true, cached: cloud.profiles.some(p => p.name === name && p.cached),
-          }));
+          if(args.detach) cloud.profiles.forEach(p=>p.remote=null);
           return;
+        case "profile_edit": {
+          const {kind,name,new:next}=args.edit;
+          const item=cloud.profiles.find(p=>p.name===name);
+          if(kind==="create") cloud.profiles.push({name,remote:null});
+          if(kind==="rename"){
+            item.name=next;
+            if(cloud.active===name)cloud.active=next;
+          }
+          if(kind==="unlink")item.remote=null;
+          if(kind==="delete")cloud.profiles=cloud.profiles.filter(p=>p!==item);
+          if(!cloud.profiles.some(p=>p.remote))cloud.enabled=false;
+          return;
+        }
+        case "profile_link": {
+          if(cloud.error)throw cloud.error;
+          if(args.link.kind==="upload"){
+            const name=args.link.remote.name;
+            if(profiles.some(p=>p.name===name))throw "Name exists";
+            profiles.push({name,head:1,hosts:4,encrypted:false});
+            cloud.profiles.find(p=>p.name===cloud.active).remote=name;
+          }else{
+            for(const {name} of args.link.profiles)cloud.profiles.push({name,remote:name});
+          }
+          return;
+        }
         case "cloud_disable":
           cloud.enabled = false;
           cloud.error = "";
@@ -126,24 +149,19 @@ export function installTauriFixture() {
         case "cloud_names":
           return profiles;
         case "cloud_switch":
-          if (!cloud.profiles.some(p => p.name === args.name && p.cached)) throw "Not cached";
+          if (!cloud.profiles.some(p => p.name === args.name)) throw "Not cached";
           cloud.active = args.name;
-          cloud.target = { ...cloud.target, name: args.name };
           return;
         case "cloud_sync": {
           if (cloud.error) throw cloud.error;
           if (args.request.action === "activate") {
             cloud.enabled = true;
-            cloud.active = cloud.target.name;
-            cloud.profiles = cloud.profiles.map(p => ({...p, cached: true, seed: null}));
             cloud.head = 3;
             cloud.lastSync = Date.now();
           }
           if (!cloud.enabled && args.request.action !== "preview") throw "Disabled";
-          const batch = cloud.profiles.map(({name,seed}) => ({
-            name, head: profiles.find(p => p.name === name)?.head ?? 0, modified: Date.now(),
-            hosts: seed?.kind === "blank" ? 0 : 4, forwards: 0, device: "Office-PC",
-            source: seed?.kind === "existing" ? "remote" : "local",
+          const batch = cloud.profiles.filter(p=>p.remote).map(({remote:name})=>({
+            name, head: profiles.find(p=>p.name===name).head, modified:Date.now(),hosts:4,forwards:0,device:"Office-PC",source:"current",
           }));
           return {
             batch, name: cloud.target.name,
@@ -196,7 +214,7 @@ export function installTauriFixture() {
           return;
         }
         case "plugin:app|version":
-          return "0.4.6-beta.3";
+          return "0.4.6-beta.4";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);

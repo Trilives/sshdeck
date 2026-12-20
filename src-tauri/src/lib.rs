@@ -48,6 +48,8 @@ pub fn run() {
             cloud::cloud_configure,
             cloud::cloud_disable,
             cloud::cloud_switch,
+            cloud::profiles::profile_edit,
+            cloud::profiles::profile_link,
             cloud::cloud_names,
             cloud::cloud_sync,
             commands::hosts::list_hosts,
