@@ -38,9 +38,12 @@ function saveWidth(width: number) {
 export function AppSidebar(props: {
   language: Language;
   page: AppPage;
+  newVersion?: string;
+  onOpenUpdate: () => void;
   onNavigate: (page: AppPage) => void;
 }) {
   const [width, setWidth] = useState(readWidth);
+  const updateLabel = t(props.language, "updateAvailable").replace("{version}", props.newVersion ?? "");
   const nav: NavItem[] = [
     { id: "dashboard", label: t(props.language, "dashboard"), icon: Activity },
     { id: "remote", label: t(props.language, "remoteConnections"), icon: History },
@@ -61,7 +64,20 @@ export function AppSidebar(props: {
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-600 text-white shadow-soft">
             <Terminal size={21} aria-hidden />
           </span>
-          <span className="text-3xl font-semibold tracking-tight">{t(props.language, "title")}</span>
+          <div className="flex items-end gap-1">
+            <span className="text-3xl font-semibold tracking-tight">{t(props.language, "title")}</span>
+            {props.newVersion && (
+              <button
+                type="button"
+                title={updateLabel}
+                aria-label={updateLabel}
+                onClick={props.onOpenUpdate}
+                className="mb-0.5 rounded px-0.5 py-0.5 text-[10px] font-semibold leading-3 tracking-wide text-blue-600/80 hover:text-blue-700 focus-visible:outline-blue-500 dark:text-blue-300/80 dark:hover:text-blue-200"
+              >
+                NEW
+              </button>
+            )}
+          </div>
         </div>
         <nav className="space-y-2">
           {nav.map(({ id, label, icon: Icon }) => (

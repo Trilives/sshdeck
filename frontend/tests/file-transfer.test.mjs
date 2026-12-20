@@ -119,6 +119,107 @@ test("the sidebar centers its navigation and remembers the dragged width", () =>
     assert.deepEqual(errors, []);
   }));
 
+test("weekly update checks survive restarts, catch up in the tray and stay silent offline", () =>
+  withPage(async (page, errors) => {
+    const day = 86_400_000;
+    const badge = page.locator("aside").getByText("NEW", {exact:true});
+    const checks = () => page.evaluate(() => window.fixture.requests.filter(x => x.command === "check_update").map(x=>x.channel));
+    await page.clock.install();
+    await page.evaluate(() => {
+      localStorage.removeItem("sshdeck.updates");
+      sessionStorage.setItem("sshdeck.fixture.offer","offline");
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.fixture.requests.some(x => x.command === "check_update"));
+    assert.deepEqual(await checks(), ["preview"]);
+    assert.equal(await page.getByText(/Offline/).count(),0);
+    assert.equal(await badge.count(),0);
+    await page.evaluate(() => sessionStorage.setItem("sshdeck.fixture.offer","0.5.0"));
+    await page.reload();
+    await page.getByRole("button",{name:"主页",exact:true}).waitFor();
+    await page.clock.fastForward(6 * day);
+    assert.deepEqual(await checks(), []);
+    await page.clock.fastForward(day);
+    await badge.waitFor();
+    assert.deepEqual(await checks(), ["preview"]);
+    await page.reload();
+    await badge.waitFor();
+    assert.deepEqual(await checks(), []);
+    assert.equal(await page.locator("main > div > section").getByText(/发现新版本/).count(),0);
+    await page.getByRole("separator",{name:"调整侧栏宽度"}).press("Home");
+    const title = await page.locator("aside").getByText("SSHDeck",{exact:true}).boundingBox();
+    const box = await badge.boundingBox();
+    assert.ok(box.x >= title.x + title.width && box.x + box.width < 192);
+    assert.ok(box.y > title.y + title.height / 3);
+    await badge.click();
+    await page.locator("#software-update:focus").waitFor();
+    await page.getByText("发现新版本 0.5.0",{exact:true}).waitFor();
+    const channel = page.getByRole("combobox",{name:"更新通道"});
+    await channel.selectOption("stable");
+    await badge.waitFor({state:"hidden"});
+    await channel.selectOption("preview");
+    await badge.waitFor();
+    assert.deepEqual(await checks(), []);
+    await page.evaluate(() => sessionStorage.setItem("sshdeck.fixture.version","0.5.0"));
+    await page.reload();
+    await page.getByRole("button",{name:"设置",exact:true}).click();
+    await page.getByText("0.5.0",{exact:true}).waitFor();
+    assert.equal(await badge.count(),0);
+    assert.deepEqual(await checks(), []);
+    assert.deepEqual(errors, []);
+  }, {connectLocal:false}));
+
+test("manual checks bypass the weekly interval and the small update label follows the accent", () =>
+  withPage(async (page, errors) => {
+    await page.getByRole("button",{name:"设置",exact:true}).click();
+    const check = page.getByRole("button",{name:"检查更新",exact:true});
+    const badge = page.locator("aside").getByText("NEW",{exact:true});
+    await page.evaluate(() => sessionStorage.setItem("sshdeck.fixture.offer","0.5.0"));
+    await check.click();
+    await badge.waitFor();
+    const color = () => badge.evaluate(el => getComputedStyle(el).color);
+    const blue = await color();
+    await page.getByText("紫色",{exact:true}).click();
+    await page.waitForFunction(() => document.documentElement.dataset.accent === "violet");
+    assert.notEqual(await color(), blue);
+    await page.evaluate(() => sessionStorage.removeItem("sshdeck.fixture.offer"));
+    await check.click();
+    await page.getByText("已是最新版本。").waitFor();
+    assert.equal(await badge.count(),0);
+    assert.deepEqual(await page.evaluate(() => window.fixture.requests.filter(x=>x.command==="check_update").map(x=>x.channel)),["preview","preview","preview"]);
+    assert.deepEqual(errors, []);
+  }, {connectLocal:false}));
+
+test("only the saved update channel is checked and late offers cannot cross channels", () =>
+  withPage(async (page, errors) => {
+    await page.evaluate(() => {
+      localStorage.removeItem("sshdeck.updates");
+      sessionStorage.setItem("sshdeck.fixture.settings", JSON.stringify({updateChannel:"stable"}));
+      sessionStorage.setItem("sshdeck.fixture.offer.stable","0.5.0");
+      sessionStorage.setItem("sshdeck.fixture.offer.preview","0.6.0-beta.1");
+    });
+    await page.reload();
+    const badge = page.locator("aside").getByText("NEW", {exact:true});
+    await badge.click();
+    await page.getByText("发现新版本 0.5.0",{exact:true}).waitFor();
+    const channel = page.getByRole("combobox",{name:"更新通道"});
+    const check = page.getByRole("button",{name:"检查更新",exact:true});
+    await page.evaluate(() => { window.fixture.holdUpdate = true; });
+    await check.click();
+    await page.waitForFunction(() => !!window.fixture.releaseUpdate);
+    await channel.selectOption("preview");
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("sshdeck.fixture.settings")).updateChannel === "preview");
+    await page.evaluate(() => {
+      window.fixture.holdUpdate = false;
+      window.fixture.releaseUpdate();
+    });
+    await check.click();
+    await page.getByText("发现新版本 0.6.0-beta.1",{exact:true}).waitFor();
+    assert.equal(await page.getByText("发现新版本 0.5.0",{exact:true}).count(),0);
+    assert.deepEqual(await page.evaluate(() => window.fixture.requests.filter(x=>x.command==="check_update").map(x=>x.channel)),["stable","stable","preview"]);
+    assert.deepEqual(errors, []);
+  }, {connectLocal:false}));
+
 test("long dashboard events keep the cards and connection actions within the window", () =>
   withPage(async (page, errors) => {
     await page.setViewportSize({ width: 980, height: 640 });
@@ -741,10 +842,13 @@ test("the guide follows the same task order in both languages and adapts to the 
       "文件传输",
       "端口转发",
       "主页、日志与排错",
+      "配置与云同步",
       "设置与更新",
     ];
     await headings.first().waitFor();
     assert.deepEqual(await headings.allTextContents(), chineseOrder);
+    await page.getByRole("heading", {name:"在另一台电脑添加配置"}).waitFor();
+    await page.getByText(/每套配置最多保留 5 份备份/).waitFor();
     const cards = chineseOrder.slice(2).map(
       (name) => page.getByRole("heading", { name, exact: true }).locator("xpath=../.."),
     );
@@ -780,8 +884,11 @@ test("the guide follows the same task order in both languages and adapts to the 
       "File Transfer",
       "Port Forwarding",
       "Home, logs, and troubleshooting",
+      "Profiles and cloud sync",
       "Settings and updates",
     ]);
+    await page.getByRole("heading", {name:"Manage local profiles"}).waitFor();
+    await page.getByText(/Each profile keeps up to five backups/).waitFor();
     const example = page.getByRole("heading", { name: "Local forwarding example for a remote website" }).locator("..");
     assert.deepEqual(await example.locator("dt").allTextContents(), [
       "Mode", "Local Address", "Local Port", "Remote Address", "Remote Port",

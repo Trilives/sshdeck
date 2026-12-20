@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6-beta.5
+
+- Check only the selected update channel, silently once every seven days. Manual checks remain available at any time.
+- Replace the Home banner with a small accent-colored NEW label beside SSHDeck. Select it to open Software Update.
+- Expand the Chinese and English guides with local profiles, cloud linking, offline switching, and restore instructions.
+
 ## 0.4.6-beta.4
 
 - Start with a local profile and switch, create, copy, rename or delete profiles offline. Existing hosts stay in place.
