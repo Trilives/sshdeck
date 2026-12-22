@@ -1,0 +1,46 @@
+name: Finish stable release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  finish:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && github.event.release.tag_name != 'preview')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PUBLISHED_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Verify stable manifest and retire its previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ -z "$PUBLISHED_TAG" || "$PUBLISHED_TAG" == "$tag" ]] || exit 0
+          gh release download "$tag" -p latest.json
+          jq -e --arg version "${tag#v}" --arg path "/releases/download/$tag/" '
+            .version == $version and
+            (.platforms["windows-x86_64"].url | contains($path)) and
+            (.platforms["windows-x86_64"].signature | length > 0)' latest.json
+          gh release download preview -p latest.json -D previous
+          # A delayed rerun must never redirect an active later preview.
+          old=$(jq -er .version previous/latest.json)
+          [[ "$old" == "${tag#v}" || "$old" == "${tag#v}-"* ]] || exit 1
+          if ! cmp -s latest.json previous/latest.json; then
+            gh release upload preview latest.json --clobber
+          fi
+          gh release download preview -p latest.json -D verified
+          cmp latest.json verified/latest.json
+          gh release list --limit 1000 --json tagName,isDraft,isPrerelease |
+            jq -r '.[] | select(.isPrerelease and (.isDraft | not)) | .tagName' > previews
+          while read -r candidate; do
+            if [[ "$candidate" == "$tag-"* && "$candidate" =~ -[a-zA-Z]+\.[0-9]+$ ]]; then
+              gh release delete "$candidate" --yes --cleanup-tag
+            fi
+          done < previews
