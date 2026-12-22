@@ -157,10 +157,9 @@ export function CloudSync({ lang, hosts, onSynced }: Props) {
           lang={lang}
           profiles={status.profiles}
           active={status.active}
-          target={status.target}
+          target={ready ? status.target : null}
           enabled={status.enabled}
           disabled={pending}
-          configure={() => setOpen(true)}
           update={update}
           choose={choose}
         />
