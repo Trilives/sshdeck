@@ -220,7 +220,7 @@ export function installTauriFixture() {
           return version ? {version, notes: "Release notes"} : null;
         }
         case "plugin:app|version":
-          return sessionStorage.getItem("sshdeck.fixture.version") || "0.4.6-beta.5";
+          return sessionStorage.getItem("sshdeck.fixture.version") || "0.4.6";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);
