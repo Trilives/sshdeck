@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6
+
+- Create, copy and switch local profiles offline. Cloud actions appear after you configure a sync server.
+- Sync named profiles over SFTP with optional encryption. Each profile keeps five previous versions. Restoring a version updates every linked device.
+- Keep SSHDeck responsive during VS Code updates and apply the selected accent to remote host and file icons.
+- Check only the selected update channel every seven days. Click NEW beside SSHDeck to see an update. The bilingual guide now covers profiles and cloud sync.
+
 ## 0.4.6-beta.5
 
 - Check only the selected update channel, silently once every seven days. Manual checks remain available at any time.
