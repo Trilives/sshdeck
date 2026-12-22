@@ -504,6 +504,9 @@ test("local profiles work without SSH, support copying and protect the active pr
     const current=button("当前配置");
     assert.equal(await current.textContent(),"默认配置");
     await current.click();
+    await button("新建本地配置").waitFor();
+    assert.equal(await button("上传当前配置到云端").count(), 0);
+    assert.equal(await button("从云端添加配置").count(), 0);
     await button("新建本地配置").click();
     await page.getByLabel("配置名称",{exact:true}).fill("临时");
     await button("创建并切换").click();
@@ -546,6 +549,7 @@ test("cloud sync requires setup, locks the target and restores a shared version"
     const current=button("当前配置");
     assert.ok(await toggle.isDisabled());
     await current.click();
+    await button("从云端添加配置").waitFor();
     await button("上传当前配置到云端").click();
     await page.getByLabel("云端名称").fill("我的配置");
     await button("上传并关联").click();

@@ -33,7 +33,6 @@ type Props = {
   target: { hostId: string; root: string } | null;
   enabled: boolean;
   disabled: boolean;
-  configure: () => void;
   update: () => Promise<void>;
   choose: (name: string) => Promise<void>;
 };
@@ -43,7 +42,7 @@ const row =
 const cloud = <Cloud size={16} className="shrink-0 text-blue-600 dark:text-blue-400" aria-hidden />;
 
 export function ProfilePicker(props: Props) {
-  const { lang, profiles, active, disabled, choose } = props;
+  const { lang, profiles, active, disabled, choose, target } = props;
   const l = (zh: string, en: string) => (lang === "zh-CN" ? zh : en);
   const current = profiles.find((p) => p.name === active);
   const root = useRef<HTMLDivElement>(null);
@@ -128,16 +127,18 @@ export function ProfilePicker(props: Props) {
               <Plus size={16} />
               {l("新建本地配置", "New local profile")}
             </button>
-            {!current.remote && (
+            {target && !current.remote && (
               <button className={row} onClick={() => open("upload")}>
                 <CloudUpload size={16} />
                 {l("上传当前配置到云端", "Upload current profile")}
               </button>
             )}
-            <button className={row} onClick={() => open("add")}>
-              <CloudDownload size={16} />
-              {l("从云端添加配置", "Add from cloud")}
-            </button>
+            {target && (
+              <button className={row} onClick={() => open("add")}>
+                <CloudDownload size={16} />
+                {l("从云端添加配置", "Add from cloud")}
+              </button>
+            )}
             <button className={row} onClick={() => open("manage")}>
               <Settings2 size={16} />
               {l("管理配置", "Manage profiles")}
@@ -156,7 +157,6 @@ function ProfileDialog({
   current,
   initial,
   close,
-  configure,
   update,
   choose,
   target,
@@ -187,7 +187,6 @@ function ProfileDialog({
   };
   const title = labels[mode];
   const linking = mode === "upload" || mode === "add";
-  const needServer = linking && !target;
   const clean = name.trim();
   const duplicate = profiles.some((p) => (mode === "upload" ? p.remote === clean : p.name === clean));
   const invalid =
@@ -303,14 +302,7 @@ function ProfileDialog({
             <X size={16} />
           </Button>
         </div>
-        {needServer ? (
-          <p className={muted}>
-            {l(
-              "请先配置同步服务器，保存后再从「当前配置」菜单关联。",
-              "Configure a sync server first, then link a profile from Current profile.",
-            )}
-          </p>
-        ) : mode === "manage" ? (
+        {mode === "manage" ? (
           <>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {profiles.map((p) => (
@@ -532,7 +524,7 @@ function ProfileDialog({
             )}
           </>
         )}
-        {linking && !needServer && (
+        {linking && (
           <>
             {!enabled && (
               <p className={muted}>
@@ -565,25 +557,10 @@ function ProfileDialog({
             <Button variant="secondary" disabled={busy} onClick={cancel}>
               {l("取消", "Cancel")}
             </Button>
-            {needServer ? (
-              <Button
-                onClick={() => {
-                  close();
-                  configure();
-                }}
-              >
-                {l("配置服务器", "Configure server")}
-              </Button>
-            ) : (
-              <Button
-                variant={destructive ? "danger" : "default"}
-                disabled={busy || invalid}
-                onClick={submit}
-              >
-                {busy && <RefreshCw size={14} className="animate-spin" />}
-                {action}
-              </Button>
-            )}
+            <Button variant={destructive ? "danger" : "default"} disabled={busy || invalid} onClick={submit}>
+              {busy && <RefreshCw size={14} className="animate-spin" />}
+              {action}
+            </Button>
           </div>
         )}
       </Card>
