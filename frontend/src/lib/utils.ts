@@ -6,6 +6,11 @@ export function isDirectoryHistory(entry: HistoryEntry) {
   return Boolean(entry.label) && (entry.kind === "vscode" || entry.kind === "terminal-path");
 }
 
+export function filterPathHistory(entries: HistoryEntry[], path: string) {
+  const query = path.toLowerCase();
+  return query ? entries.filter((entry) => entry.label.toLowerCase().includes(query)) : entries;
+}
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }

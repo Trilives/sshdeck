@@ -2,6 +2,7 @@ import { ModalOverlay } from "../ui/ModalOverlay";
 import { useEffect, useId, useState } from "react";
 import { Code2, FolderOpen, PenLine, Terminal, X } from "lucide-react";
 import { t } from "../../i18n";
+import { filterPathHistory } from "../../lib/utils";
 import type { HistoryEntry, Language } from "../../types";
 import { HistoryPath } from "../HistoryPath";
 import { Button } from "../ui/button";
@@ -30,6 +31,7 @@ export function RemoteConnectionDialog(props: {
   const rowActionClass = "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800";
   const [customPath, setCustomPath] = useState("");
   const path = customPath.trim();
+  const visibleEntries = filterPathHistory(props.entries, path);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Enter") props.onOpenTerminalPath(path);
@@ -57,10 +59,12 @@ export function RemoteConnectionDialog(props: {
           </button>
         </CardHeader>
         <div className="grid max-h-80 min-h-0 grid-cols-1 gap-1 overflow-y-auto overscroll-contain">
-          {props.entries.length === 0 && (
-            <p className="rounded-xl border border-dashed border-slate-200 px-4 py-4 text-sm leading-6 text-slate-500 dark:border-slate-800 dark:text-slate-400">{t(lang, "historyEmpty")}</p>
+          {visibleEntries.length === 0 && (
+            <p role="status" className="rounded-xl border border-dashed border-slate-200 px-4 py-4 text-sm leading-6 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              {t(lang, props.entries.length === 0 ? "historyEmpty" : "historyNoMatches")}
+            </p>
           )}
-          {props.entries.map((entry) => (
+          {visibleEntries.map((entry) => (
             <div key={entry.id} className="flex items-center rounded-xl pr-1 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-900">
               <button onClick={() => props.onOpenTerminalEntry(entry)} title={`${t(lang, "openInTerminal")} — ${entry.label}`} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left">
                 <FolderOpen size={16} className="shrink-0 text-slate-400" />
