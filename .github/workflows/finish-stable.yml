@@ -16,6 +16,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PUBLISHED_TAG: ${{ github.event.release.tag_name }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          # Check the preview branch against the full history of the stable tag.
+          fetch-depth: 0
       - name: Verify stable manifest and retire its previews
         shell: bash
         run: |
@@ -44,3 +48,13 @@ jobs:
               gh release delete "$candidate" --yes --cleanup-tag
             fi
           done < previews
+
+          branch="codex/preview-${tag#v}"
+          if tip=$(git rev-parse --verify --quiet "refs/remotes/origin/$branch"); then
+            if ! git merge-base --is-ancestor "$tip" "refs/tags/$tag"; then
+              echo "::error::Keeping $branch because it has commits outside $tag."
+              exit 1
+            fi
+            # Refuse deletion if someone pushed after checkout.
+            git push --force-with-lease="refs/heads/$branch:$tip" origin ":refs/heads/$branch"
+          fi
