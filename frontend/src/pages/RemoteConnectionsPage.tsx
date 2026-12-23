@@ -24,6 +24,7 @@ import { Card } from "../components/ui/card";
 import { PageHeader } from "../components/PageHeader";
 import { Input } from "../components/ui/input";
 import { t } from "../i18n";
+import { filterPathHistory } from "../lib/utils";
 import type { HistoryEntry, Host, Language } from "../types";
 
 function formatOpenedAt(ms: number): string {
@@ -141,6 +142,7 @@ function RemoteHostCard(props: {
   const [pickerOpen, setPickerOpen] = useState(false);
   const closePicker = useCallback(() => setPickerOpen(false), []);
   const path = customPath.trim();
+  const visibleEntries = filterPathHistory(props.entries, path);
   const header = (
       <HostCardHeader
         language={lang}
@@ -190,13 +192,13 @@ function RemoteHostCard(props: {
               <LoaderCircle size={16} className="animate-spin" />
               {t(lang, "loadingHistory")}
             </div>
-          ) : props.entries.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
-              {t(lang, "historyEmpty")}
+          ) : visibleEntries.length === 0 ? (
+            <p role="status" className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
+              {t(lang, props.entries.length === 0 ? "historyEmpty" : "historyNoMatches")}
             </p>
           ) : (
             <div className="grid max-h-64 min-w-0 auto-rows-max grid-cols-1 gap-1 overflow-x-hidden overflow-y-auto rounded-xl border border-slate-100 p-1 dark:border-slate-800">
-              {props.entries.map((entry) => (
+              {visibleEntries.map((entry) => (
                 <div
                   key={entry.id}
                   className="flex min-w-0 items-center rounded-lg text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-900"

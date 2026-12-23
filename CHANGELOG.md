@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.7-beta.1
+
+- Filter recent folders by typing any part of a path in the dashboard connection dialog or Remote Connections. Matching ignores case and keeps the most recent folders first. Clear the field to see the full history.
+
 ## 0.4.6
 
 - Create, copy and switch local profiles offline. Cloud actions appear after you configure a sync server.

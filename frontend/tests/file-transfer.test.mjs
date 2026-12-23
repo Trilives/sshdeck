@@ -327,6 +327,48 @@ test("the dashboard remote connection dialog keeps long paths and their actions 
     assert.deepEqual(errors, []);
   }));
 
+test("typing a remote path filters recent folders in the dashboard and host card", () =>
+  withPage(async (page, errors) => {
+    const paths = ["/srv/Projects/Web", "/var/log", "/home/test/projects/api"];
+    await page.evaluate((paths) => {
+      window.fixture.hosts[0].pinned = true;
+      window.fixture.history.ready = paths.map((label, index) => ({
+        id: String(index), hostId: "ready", kind: index ? "terminal-path" : "vscode",
+        label, uri: "", detail: "", openedAt: paths.length - index,
+      }));
+    }, paths);
+
+    async function checkFilter(container) {
+      const input = container.getByRole("textbox");
+      const rows = container.locator('button span[title^="/"]');
+      await rows.first().waitFor();
+      await input.fill("  PROJ  ");
+      assert.deepEqual(await rows.allTextContents(), [paths[0], paths[2]]);
+      await input.fill("projects/a");
+      assert.deepEqual(await rows.allTextContents(), [paths[2]]);
+      await input.fill("/new/Folder");
+      assert.deepEqual(await rows.allTextContents(), []);
+      assert.ok(await container.getByText("没有匹配的历史目录。").isVisible());
+      await input.clear();
+      assert.deepEqual(await rows.allTextContents(), paths);
+    }
+
+    const nav = (name) => page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
+    await nav("主页");
+    await page.locator("main > div > section").getByRole("button", { name: "远程连接", exact: true }).click();
+    await checkFilter(page.getByRole("dialog"));
+    await page.keyboard.press("Escape");
+
+    await nav("远程连接");
+    const main = page.locator("main");
+    await main.getByRole("button", { name: /^Remote ready\b/ }).click();
+    await checkFilter(main);
+    await main.getByRole("textbox").fill("/new/Folder");
+    await main.getByRole("button", { name: "终端", exact: true }).click();
+    await main.getByText("/new/Folder", { exact: true }).waitFor();
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));
+
 test("a stalled VS Code update does not keep the history dialog open or block navigation", () =>
   withPage(async (page, errors) => {
     await page.evaluate(() => {
