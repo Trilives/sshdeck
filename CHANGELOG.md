@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.7-beta.2
+
+- Open Port Forwarding beside a pinned host on Home to manage its rules without leaving the dashboard. Stop All in the dialog disconnects only that host's forwards.
+- Show two hosts per row by default in Remote Connections and Port Forwarding when space allows. Existing layout preferences are preserved.
+- Refresh the English and Chinese README screenshots, including Home and the new forwarding dialog.
+
 ## 0.4.7-beta.1
 
 - Filter recent folders by typing any part of a path in the dashboard connection dialog or Remote Connections. Matching ignores case and keeps the most recent folders first. Clear the field to see the full history.

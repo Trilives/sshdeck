@@ -59,7 +59,7 @@ function ToastItem({ language, message, tone, dismiss }: ToastItemProps) {
 
 export function ToastNotifications(props: ToastNotificationsProps) {
   return (
-    <div className="pointer-events-none fixed right-6 top-5 z-40 flex w-[min(26rem,calc(100vw-3rem))] flex-col gap-3" aria-live="polite">
+    <div className="pointer-events-none fixed right-6 top-5 z-[70] flex w-[min(26rem,calc(100vw-3rem))] flex-col gap-3" aria-live="polite">
       <ToastItem language={props.language} message={props.error} tone="error" dismiss={props.setError} />
       <ToastItem language={props.language} message={props.notice} tone="success" dismiss={props.setNotice} />
     </div>

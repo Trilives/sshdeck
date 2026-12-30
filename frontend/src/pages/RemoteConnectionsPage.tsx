@@ -247,8 +247,8 @@ function RemoteHostCard(props: {
                   id={pathInputId}
                   className="min-w-0 flex-[1_1_10rem]"
                   value={customPath}
-                  title={customPath || undefined}
-                  placeholder={t(lang, "remoteOpenPathPlaceholder")}
+                  title={customPath || t(lang, "remoteOpenPathPlaceholder")}
+                  placeholder={t(lang, "remotePathSearch")}
                   onChange={(event) => setCustomPath(event.target.value)}
                 />
                 <Button variant="secondary" className="ml-auto whitespace-nowrap" onClick={() => setPickerOpen(true)}>

@@ -1,6 +1,10 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { HistoryEntry } from "../types";
+import type { HistoryEntry, Host } from "../types";
+
+export function hostEndpoint(host: Host) {
+  return `${host.sshUser ? `${host.sshUser}@` : ""}${host.sshHost || "?"}:${host.sshPort || "22"}`;
+}
 
 export function isDirectoryHistory(entry: HistoryEntry) {
   return Boolean(entry.label) && (entry.kind === "vscode" || entry.kind === "terminal-path");

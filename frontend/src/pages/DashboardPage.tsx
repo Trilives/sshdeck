@@ -1,9 +1,9 @@
-import { Activity, CircleSlash, Globe, Pin, Plug, PlugZap, Server } from "lucide-react";
+import { Activity, CircleSlash, Globe, Network, Pin, Plug, PlugZap, Server } from "lucide-react";
 import { DashboardCreateMenu } from "../components/DashboardCreateMenu";
 import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/button";
 import { Card, CardHeader, CardTitle } from "../components/ui/card";
-import { cn } from "../lib/utils";
+import { cn, hostEndpoint } from "../lib/utils";
 import { t } from "../i18n";
 import type { Forward, Host, Language, LogEntry } from "../types";
 
@@ -22,7 +22,8 @@ export function DashboardPage(props: {
   onChooseForwardHost: () => void;
   onStopAll: () => void;
   onDisconnectForward: (host: Host, forward: Forward) => void;
-  onOpenForwardWeb: (host: Host, forward: Forward) => void;
+  onOpenForwardWeb: (forward: Forward) => void;
+  onOpenHostForwards: (host: Host) => void;
   onOpenRemoteConnection: (host: Host) => void;
 }) {
   const lang = props.language;
@@ -80,7 +81,7 @@ export function DashboardPage(props: {
                       <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                         {t(lang, "running")}
                       </span>
-                      <Button variant="ghost" onClick={() => props.onOpenForwardWeb(host, forward)} aria-label={t(lang, "openWeb")} title={t(lang, "openWeb")}>
+                      <Button variant="ghost" onClick={() => props.onOpenForwardWeb(forward)} aria-label={t(lang, "openWeb")} title={t(lang, "openWeb")}>
                         <Globe size={15} />
                       </Button>
                       <Button variant="ghost" onClick={() => props.onDisconnectForward(host, forward)}>
@@ -108,6 +109,8 @@ export function DashboardPage(props: {
             {pinned.map((host) => (
               <div
                 key={host.id}
+                role="group"
+                aria-label={host.name}
                 className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-950"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -115,7 +118,7 @@ export function DashboardPage(props: {
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{host.name}</div>
                     <div className="truncate text-xs text-slate-500 dark:text-slate-400">
-                      {`${host.sshUser ? `${host.sshUser}@` : ""}${host.sshHost || "?"}:${host.sshPort || "22"}`}
+                      {hostEndpoint(host)}
                     </div>
                   </div>
                 </div>
@@ -127,6 +130,15 @@ export function DashboardPage(props: {
                     title={t(lang, "remoteConnection")}
                   >
                     <Plug size={16} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => props.onOpenHostForwards(host)}
+                    aria-haspopup="dialog"
+                    aria-label={t(lang, "portForwarding")}
+                    title={t(lang, "portForwarding")}
+                  >
+                    <Network size={16} />
                   </Button>
                 </div>
               </div>

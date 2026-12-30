@@ -11,8 +11,8 @@ function installDemo({ language, version }) {
   localStorage.clear();
   localStorage.setItem("sshdeck.file.left", "");
   localStorage.setItem("sshdeck.file.right", "production");
-  const date = Date.UTC(2026, 9, 22, 10);
-  const forward = (id, name, port, targetPort, mode = "local") => ({
+  const date = Date.UTC(2026, 11, 30, 9);
+  const forward = (id, name, port, targetPort, mode = "local", status = "running") => ({
     id,
     name,
     mode,
@@ -20,10 +20,10 @@ function installDemo({ language, version }) {
     bindPort: port,
     targetHost: "127.0.0.1",
     targetPort,
-    keepConnected: true,
-    status: "running",
+    keepConnected: status === "running",
+    status,
     bindDisplay: `127.0.0.1:${port}`,
-    targetDisplay: mode === "dynamic" ? "SOCKS5" : `127.0.0.1:${targetPort}`,
+    targetDisplay: mode === "dynamic" ? "SOCKS proxy" : `127.0.0.1:${targetPort}`,
   });
   const hosts = [
     {
@@ -35,6 +35,7 @@ function installDemo({ language, version }) {
       forwards: [
         forward("web", "Web Dashboard", "8080", "8000"),
         forward("db", "PostgreSQL", "15432", "5432"),
+        forward("metrics", "Prometheus", "19090", "9090", "local", "stopped"),
       ],
     },
     {
@@ -43,7 +44,18 @@ function installDemo({ language, version }) {
       sshHost: "192.0.2.20",
       sshUser: "developer",
       pinned: true,
-      forwards: [forward("proxy", "SOCKS Proxy", "1080", "", "dynamic")],
+      forwards: [
+        forward("proxy", "SOCKS Proxy", "1080", "", "dynamic"),
+        forward("api", "API Server", "13000", "3000", "local", "stopped"),
+      ],
+    },
+    {
+      id: "staging",
+      name: "Staging",
+      sshHost: "192.0.2.35",
+      sshUser: "deploy",
+      pinned: false,
+      forwards: [],
     },
     {
       id: "backup",
@@ -65,6 +77,7 @@ function installDemo({ language, version }) {
     development: [
       "/home/developer/projects/sshdeck",
       "/home/developer/projects/dashboard",
+      "/home/developer/projects/api",
     ],
     backup: ["/srv/backups"],
   };
@@ -160,8 +173,15 @@ function installDemo({ language, version }) {
             autoSortHosts: false,
             twoColumnHosts: true,
             autoUpdate: false,
-            updateChannel: "stable",
+            updateChannel: "preview",
           };
+        case "cloud_status": {
+          const name = language === "zh-CN" ? "默认配置" : "Default";
+          return {
+            target: null, server: null, enabled: false, busy: false, error: "",
+            active: name, profiles: [{ name, remote: null }], lastSync: 0, head: 0, dirty: false,
+          };
+        }
         case "plugin:app|version":
           return version;
         case "get_launch_at_login":
@@ -171,7 +191,12 @@ function installDemo({ language, version }) {
         case "plugin:event|listen":
           return ++sequence;
         case "list_logs":
-          return [];
+          return [
+            ["16:42:05", "[Production/Prometheus] disconnected"],
+            ["16:52:12", "[Development/SOCKS Proxy] connected"],
+            ["16:55:18", "[Production/PostgreSQL] connected"],
+            ["16:58:40", "[Production/Web Dashboard] connected"],
+          ].map(([time, message]) => ({ timestamp: `2026-12-30 ${time}`, level: "info", message }));
         case "list_history":
           return args.hostId
             ? histories(args.hostId)
@@ -298,11 +323,21 @@ try {
       console.log(`${name}-${suffix}.png: 3200 × 2000`);
     };
     await page.goto(url);
+    const production = page.getByRole("group", { name: "Production", exact: true });
+    await production.waitFor();
+    await page.getByText("[Production/Web Dashboard] connected", { exact: true }).waitFor();
+    await capture("home");
+    await production.getByRole("button", { name: zh ? "端口转发" : "Port Forwarding", exact: true }).click();
+    const forwards = page.getByRole("dialog", { name: /Production/ });
+    await forwards.getByText("Prometheus", { exact: true }).waitFor();
+    await capture("pinned-forwards");
+    await forwards.getByRole("button", { name: zh ? "关闭" : "Close", exact: true }).click();
     await button(zh ? "远程连接" : "Remote Connections").click();
-    for (const host of ["Production"]) {
+    for (const host of ["Production", "Development"]) {
       await page.getByRole("button", { name: new RegExp(`^${host} `) }).click();
     }
     await page.getByText("/opt/services/api", { exact: true }).waitFor();
+    await page.getByText("/home/developer/projects/api", { exact: true }).waitFor();
     await capture("remote");
     await button(zh ? "选择目录" : "Choose folder")
       .first()

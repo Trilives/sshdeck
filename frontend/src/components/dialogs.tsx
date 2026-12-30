@@ -313,7 +313,10 @@ export function PasswordDialog(props: {
           placeholder={t(lang, "passwordPlaceholder")}
           onChange={(e) => props.setPassword(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") props.onSubmit();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              props.onSubmit();
+            }
           }}
           autoFocus
         />

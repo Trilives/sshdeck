@@ -6,7 +6,18 @@ SSHDeck is a Windows app for managing SSH connections, port forwarding, and file
 
 ## Screenshots
 
-Click an image to open the full-resolution 3200 × 2000 PNG. The screenshots show SSHDeck 0.4.5 with sample hosts and files and the optional two-column host layout enabled.
+These screenshots show SSHDeck 0.4.7-beta.2 with sample hosts and files. Click an image to open the full 3200 × 2000 PNG.
+
+### Home
+
+[![SSHDeck Home with current connections and pinned hosts](docs/Pictures/home-en.png)](docs/Pictures/home-en.png)
+
+<details>
+<summary>Manage port forwards for a pinned host</summary>
+
+[![Port Forwarding dialog for the pinned Production host](docs/Pictures/pinned-forwards-en.png)](docs/Pictures/pinned-forwards-en.png)
+
+</details>
 
 ### Remote Connections
 
@@ -74,11 +85,13 @@ ssh -V
 3. Click "Connect" on the forward. The app detects the auth method automatically: it connects directly when passwordless, or pops up a password prompt when needed.
 4. Use the Home page to watch current connections and key events, and the Logs page for the full runtime log.
 
+Pin a host to keep it on **Home**. Select **Port Forwarding** beside **Remote Connection** to view its rules, add or edit a forward, connect, disconnect, or open a service in your browser. **Stop All** in this dialog affects only the selected host. **Stop All** under **Current Connections** affects every host.
+
 In **Remote Connections**, expand a host and click **Choose folder** to browse its directories or history. Open the selected folder directly with **Terminal** or **VS Code** in the dialog.
 Both actions update the folder’s position in recent history.
 
 Drag the divider along the sidebar’s right edge to adjust its width. SSHDeck remembers the width when you reopen it. Open **Settings** or **Guide** from the sidebar.
-Enable **Two-column host lists** in Settings to show two hosts per row in Remote Connections and Port Forwarding when the window is wide enough.
+Remote Connections and Port Forwarding now show two hosts per row by default when space allows. Narrow windows use one column. Turn off **Two-column host lists** in Settings to always use one column. Upgrades preserve your saved preference.
 
 ## File Transfer
 

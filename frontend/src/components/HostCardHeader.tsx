@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight, Pin, PinOff, Server } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "../i18n";
-import { cn } from "../lib/utils";
+import { cn, hostEndpoint } from "../lib/utils";
 import type { Host, Language } from "../types";
 import { Button } from "./ui/button";
 
@@ -16,7 +16,7 @@ export function HostCardHeader(props: {
   onTogglePin: () => void;
 }) {
   const lang = props.language;
-  const endpoint = `${props.host.sshUser ? `${props.host.sshUser}@` : ""}${props.host.sshHost || "?"}:${props.host.sshPort || "22"}`;
+  const endpoint = hostEndpoint(props.host);
 
   return (
     <div className={cn(

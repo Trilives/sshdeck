@@ -441,7 +441,7 @@ test("the dashboard plus menu opens each workflow on its sidebar page", () =>
     assert.equal(await choices.count(), 1);
     await choices.first().click();
     await picker.waitFor({ state: "hidden" });
-    const card = page.locator("#forwarding-host-slow");
+    const card = page.getByRole("region", { name: "Remote slow", exact: true });
     await card.getByText("已有转发", { exact: true }).waitFor();
     await page.waitForFunction(() => document.activeElement?.closest("#forwarding-host-slow"));
     const scrolled = await page.locator("main > div > section").evaluate((element) => element.scrollTop);
@@ -719,7 +719,27 @@ test("long-press reorders hosts in both pages and automatic mode hides the handl
     assert.equal(await handles.first().getAttribute("aria-label"), "调整 Remote refused 的顺序");
     assert.deepEqual(errors, []);
   }));
-test("paired host details align and stay usable with long paths and many rules", () =>
+test("the single-column preference survives a restart on both host pages", () =>
+  withPage(async (page, errors) => {
+    const nav = (name) => page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
+    const columns = page.getByRole("switch", { name: "双栏主机列表", exact: true });
+    await nav("设置");
+    assert.ok(await columns.isChecked());
+    await columns.press("Space");
+    await page.waitForFunction(() => document.querySelector('[aria-label="双栏主机列表"]').checked === false);
+    await page.reload();
+    await nav("设置");
+    assert.equal(await columns.isChecked(), false);
+    for (const name of ["远程连接", "端口转发"]) {
+      await nav(name);
+      const first = await page.getByRole("button", { name: /^Remote ready test@/ }).boundingBox();
+      const next = await page.getByRole("button", { name: /^Remote refused test@/ }).boundingBox();
+      assert.ok(first.x === next.x && first.y + first.height < next.y);
+    }
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));
+
+test("paired host details align by default and stay usable with long paths and many rules", () =>
   withPage(async (page, errors) => {
     await page.setViewportSize({ width: 1120, height: 940 });
     const path = "/srv/" + "long-directory/".repeat(25) + "assets/";
@@ -747,9 +767,6 @@ test("paired host details align and stay usable with long paths and many rules",
       }
     }, path);
     const nav = (name) => page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
-    await nav("设置");
-    await page.getByRole("switch", { name: "双栏主机列表", exact: true }).press("Space");
-    await page.waitForFunction(() => document.querySelector('[aria-label="双栏主机列表"]').checked);
 
     const left = page.getByRole("region", { name: "Remote ready", exact: true });
     const right = page.getByRole("region", { name: "Remote refused", exact: true });
@@ -958,6 +975,8 @@ async function rapidScroll(page) {
 }
 
 async function openLongRemotePage(page) {
+  // At this width the default host grid stacks all four cards vertically.
+  await page.setViewportSize({ width: 980, height: page.viewportSize().height });
   await page.getByRole("button", { name: "远程连接", exact: true }).click();
   for (const id of ["ready", "refused", "password", "slow"]) {
     await page
@@ -1047,10 +1066,7 @@ test("long forms and stacked password dialogs fit a small window in dark mode", 
     await assertInViewport(page, save);
     await page.getByRole("button", { name: "取消", exact: true }).click();
 
-    const passwordHost = page
-      .getByRole("button", { name: /^Remote password test@/ })
-      .locator("..")
-      .locator("..");
+    const passwordHost = page.getByRole("region", { name: "Remote password", exact: true });
     await passwordHost
       .getByRole("button", { name: "选择目录", exact: true })
       .click();
@@ -1124,10 +1140,7 @@ test("password login failure shows a usable dialog", () =>
 test("remote folder picker launches Terminal and VS Code at the selected directory", () =>
   withPage(async (page, errors) => {
     await openLongRemotePage(page);
-    const host = page
-      .getByRole("button", { name: /^Remote ready test@/ })
-      .locator("..")
-      .locator("..");
+    const host = page.getByRole("region", { name: "Remote ready", exact: true });
     for (const [button, command] of [
       ["终端", "open_terminal"],
       ["VS Code", "vscode_open_path"],
@@ -1569,3 +1582,97 @@ test("a rendering failure preserves navigation and the close dialog", () =>
       .getByRole("heading", { name: "当前连接", exact: true })
       .waitFor();
   }));
+
+test("pinned host forwarding stays on the dashboard and controls only the chosen host", () =>
+  withPage(async (page, errors) => {
+    await page.setViewportSize({ width: 980, height: 640 });
+    await page.evaluate(() => {
+      const { hosts } = window.fixture;
+      const rule = (name, bindPort, status) => ({
+        id: name, name, mode: "local", status, keepConnected: false,
+        bindHost: "127.0.0.1", bindPort, bindDisplay: `127.0.0.1:${bindPort}`,
+        targetHost: "127.0.0.1", targetPort: "8000", targetDisplay: "127.0.0.1:8000",
+      });
+      hosts[0].pinned = hosts[3].pinned = true;
+      hosts[0].forwards = [rule("Web", "18000", "running")];
+      hosts[3].forwards = [rule("API", "18001", "stopped")];
+    });
+    await page.getByRole("button", { name: "主页", exact: true }).click();
+    const shortcut = (name) => page.getByRole("group", { name, exact: true })
+      .getByRole("button", { name: "端口转发", exact: true });
+    await shortcut("Remote slow").click();
+    const dialog = page.getByRole("dialog", { name: /Remote slow/ });
+    const action = (name) => dialog.getByRole("button", { name, exact: true });
+    await dialog.getByText("API", { exact: true }).waitFor();
+    await assertInViewport(page, dialog);
+    assert.equal(await dialog.getByText("Web", { exact: true }).count(), 0);
+    assert.ok(await action("全部断开").isDisabled());
+    await action("连接").click();
+    await action("在浏览器打开").click();
+    assert.equal(await page.evaluate(() =>
+      window.fixture.requests.find((r) => r.command === "open_url")?.url,
+    ), "http://127.0.0.1:18001");
+    await action("断开").click();
+    await dialog.getByText("已停止", { exact: true }).waitFor();
+    await action("连接").click();
+    await action("全部断开").click();
+    await dialog.getByText("已停止", { exact: true }).waitFor();
+    await action("关闭").click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: "当前连接", exact: true }).waitFor();
+    await page.getByText("Web", { exact: true }).waitFor();
+    assert.equal(await page.getByText("API", { exact: true }).count(), 0);
+
+    await shortcut("Remote ready").click();
+    const other = page.getByRole("dialog", { name: /Remote ready/ });
+    await other.getByText("Web", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await other.waitFor({ state: "hidden" });
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));
+
+test("a pinned host's rules return after canceling the editor or authenticating a new forward", () =>
+  withPage(async (page, errors) => {
+    await page.evaluate(() => { window.fixture.hosts.find((host) => host.id === "password").pinned = true; });
+    await page.getByRole("button", { name: "主页", exact: true }).click();
+    await page.getByRole("group", { name: "Remote password", exact: true })
+      .getByRole("button", { name: "端口转发", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: /Remote password/ });
+    const empty = dialog.getByText("该主机下还没有端口转发。", { exact: true });
+    const create = dialog.getByRole("button", { name: "新建端口转发", exact: true });
+    const name = page.getByRole("textbox", { name: "名称", exact: true });
+    await empty.waitFor();
+    await create.click();
+    await name.fill("Unsaved rule");
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await empty.waitFor();
+
+    await create.click();
+    assert.equal(await name.inputValue(), "");
+    await name.fill("Dashboard");
+    await page.getByRole("textbox", { name: /^本机端口/ }).fill("18000");
+    await page.getByRole("textbox", { name: /^远程端口/ }).fill("8000");
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await page.getByText(/Remote password \/ Dashboard/).waitFor();
+    const password = page.getByPlaceholder("SSH 密码", { exact: true });
+    await password.fill("wrong");
+    await password.press("Enter");
+    const error = page.getByRole("alert").filter({ hasText: "Forward authentication failed" });
+    await error.getByRole("button", { name: "关闭", exact: true }).click({ timeout: 4000 });
+    await error.waitFor({ state: "hidden" });
+    await password.fill("correct");
+    await password.press("Enter");
+    await dialog.getByText("Dashboard", { exact: true }).waitFor();
+    await dialog.getByText(/127\.0\.0\.1:18000 → 127\.0\.0\.1:8000/).waitFor();
+    await dialog.getByRole("button", { name: "断开", exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "编辑", exact: true }).click();
+    assert.equal(await name.inputValue(), "Dashboard");
+    await name.fill("Updated dashboard");
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await dialog.getByText("Updated dashboard", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "删除", exact: true }).click();
+    await empty.waitFor();
+    await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));

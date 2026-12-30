@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { api } from "./api";
@@ -8,6 +9,8 @@ import { t } from "./i18n";
 import { AppSidebar, type AppPage } from "./components/AppSidebar";
 import { AppDialogs, type HostKeyRequest } from "./components/AppDialogs";
 import { ForwardHostPicker } from "./components/ForwardHostPicker";
+import type { ForwardActions } from "./components/HostForwards";
+import { HostForwardsDialog } from "./components/dialogs/forwards";
 import { ToastNotifications } from "./components/ToastNotifications";
 import { DashboardPage } from "./pages/DashboardPage";
 import { PortForwardingPage } from "./pages/PortForwardingPage";
@@ -19,7 +22,7 @@ import { FileTransferPage } from "./pages/FileTransferPage";
 import { FileTransferBoundary } from "./files/FileTransferBoundary";
 import type { AppSettings, CriticalErrorPayload, Forward, HistoryEntry, Host, LogEntry, LogLevel } from "./types";
 
-const defaultSettings: AppSettings = { theme: "light", accentColor: "blue", language: "zh-CN", logLevel: "info", closeBehavior: "ask", autoSortHosts: false, twoColumnHosts: false, autoUpdate: false, updateChannel: "stable" };
+const defaultSettings: AppSettings = { theme: "light", accentColor: "blue", language: "zh-CN", logLevel: "info", closeBehavior: "ask", autoSortHosts: false, twoColumnHosts: true, autoUpdate: false, updateChannel: "stable" };
 
 const newHost = (): Host => ({
   id: "",
@@ -64,6 +67,7 @@ export function App() {
   const [hostDialog, setHostDialog] = useState<Host | null>(null);
   const [forwardDialog, setForwardDialog] = useState<{ hostId: string; draft: Forward } | null>(null);
   const [forwardHostPickerOpen, setForwardHostPickerOpen] = useState(false);
+  const [pinnedForwardHostId, setPinnedForwardHostId] = useState<string | null>(null);
   const [sendCmd, setSendCmd] = useState<{ hostId: string; hostName: string } | null>(null);
   const [command, setCommand] = useState("");
   const [commandOutput, setCommandOutput] = useState("");
@@ -770,6 +774,16 @@ export function App() {
     requestAnimationFrame(() => document.getElementById("software-update")?.focus());
   }
 
+  const forwardActions: ForwardActions = {
+    onNewForward: (host) => setForwardDialog({ hostId: host.id, draft: newForward() }),
+    onDisconnectHost: disconnectHost,
+    onConnectForward: connectForward,
+    onDisconnectForward: disconnectForward,
+    onOpenForwardWeb: openForwardWeb,
+    onEditForward: (host, forward) => setForwardDialog({ hostId: host.id, draft: forward }),
+    onDeleteForward: deleteForward,
+  };
+
   const dialogProps = {
     language, hostDialog, setHostDialog, saveHost, forwardDialog, setForwardDialog, saveForward,
     sendCmd, command, setCommand, commandOutput, commandBusy, closeSendCommand, runSendCommand,
@@ -785,9 +799,24 @@ export function App() {
     vscodeMissing, setVscodeMissing, closePrompt, setClosePrompt, minimizeToTray, exitApp,
   };
 
+  // Yield to the editor or authentication prompt, then return to the refreshed host.
+  const pinnedForwardHost = page === "dashboard" && !modalOpen
+    ? hosts.find((host) => host.pinned && host.id === pinnedForwardHostId)
+    : undefined;
+  const notifications = <ToastNotifications language={language} error={error} notice={notice} setError={setError} setNotice={setNotice} />;
+
   return (
     <main className="h-screen overflow-hidden bg-slate-50/90 text-slate-950 backdrop-blur-xl transition duration-300 dark:bg-[#090d18]/90 dark:text-slate-50">
-      <ToastNotifications language={language} error={error} notice={notice} setError={setError} setNotice={setNotice} />
+      {pinnedForwardHost ? (
+        <HostForwardsDialog
+          language={language}
+          host={pinnedForwardHost}
+          actions={forwardActions}
+          onClose={() => setPinnedForwardHostId(null)}
+        >
+          {notifications}
+        </HostForwardsDialog>
+      ) : createPortal(notifications, document.body)}
       <div className="flex h-full min-h-0">
         <AppSidebar
           language={language}
@@ -796,6 +825,7 @@ export function App() {
           onOpenUpdate={openSoftwareUpdate}
           onNavigate={(nextPage) => {
             setForwardHostPickerOpen(false);
+            setPinnedForwardHostId(null);
             setPage(nextPage);
           }}
         />
@@ -822,7 +852,8 @@ export function App() {
                   await refreshHosts();
                 }}
                 onDisconnectForward={disconnectForward}
-                onOpenForwardWeb={(_host, forward) => openForwardWeb(forward)}
+                onOpenForwardWeb={openForwardWeb}
+                onOpenHostForwards={(host) => setPinnedForwardHostId(host.id)}
                 onOpenRemoteConnection={openRemoteConnection}
               />
             )}
@@ -865,13 +896,7 @@ export function App() {
                 expandedIds={forwardingExpandedIds}
                 onToggle={toggleForwardingExpand}
                 onTogglePin={toggleHostPin}
-                onNewForward={(host) => setForwardDialog({ hostId: host.id, draft: newForward() })}
-                onDisconnectHost={disconnectHost}
-                onConnectForward={connectForward}
-                onDisconnectForward={disconnectForward}
-                onOpenForwardWeb={(_host, forward) => openForwardWeb(forward)}
-                onEditForward={(host, forward) => setForwardDialog({ hostId: host.id, draft: forward })}
-                onDeleteForward={deleteForward}
+                forwardActions={forwardActions}
               />
             )}
             {page === "logs" && <LogsPage language={language} logs={logs} />}

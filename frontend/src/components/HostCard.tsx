@@ -1,12 +1,9 @@
-import { Plus, Power } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button } from "./ui/button";
-import { ForwardRow } from "./ForwardRow";
+import { HostForwards, type ForwardActions } from "./HostForwards";
 import { HostCardHeader } from "./HostCardHeader";
 import type { RenderHostCard } from "./SortableHostList";
-import { cn } from "../lib/utils";
 import { t } from "../i18n";
-import type { Forward, Host, Language } from "../types";
+import type { Host, Language } from "../types";
 
 export function HostCard(props: {
   language: Language;
@@ -16,14 +13,8 @@ export function HostCard(props: {
   renderCard: RenderHostCard;
   dragHandle?: ReactNode;
   onToggle: () => void;
-  onNewForward: () => void;
-  onDisconnectHost: () => void;
   onTogglePin: () => void;
-  onConnectForward: (forward: Forward) => void;
-  onDisconnectForward: (forward: Forward) => void;
-  onOpenForwardWeb: (forward: Forward) => void;
-  onEditForward: (forward: Forward) => void;
-  onDeleteForward: (forward: Forward) => void;
+  forwardActions: ForwardActions;
 }) {
   const lang = props.language;
   const forwards = props.host.forwards ?? [];
@@ -51,37 +42,7 @@ export function HostCard(props: {
 
       props.expanded && (
         <div className="host-detail-content min-w-0 border-t border-slate-200 px-5 py-4 dark:border-slate-800">
-          <div className="mb-4 flex flex-wrap gap-2">
-            <Button onClick={props.onNewForward}>
-              <Plus size={15} />
-              {t(lang, "newForward")}
-            </Button>
-            <Button variant="secondary" onClick={props.onDisconnectHost} disabled={runningCount === 0}>
-              <Power size={15} />
-              {t(lang, "stopAll")}
-            </Button>
-          </div>
-
-          {forwards.length === 0 ? (
-            <p className={cn("rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-400", "dark:border-slate-800 dark:text-slate-500")}>
-              {t(lang, "noForwards")}
-            </p>
-          ) : (
-            <div className="forward-rules grid max-h-64 auto-rows-max grid-cols-1 gap-2 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
-              {forwards.map((forward) => (
-                <ForwardRow
-                  key={forward.id}
-                  language={lang}
-                  forward={forward}
-                  onConnect={() => props.onConnectForward(forward)}
-                  onDisconnect={() => props.onDisconnectForward(forward)}
-                  onOpenWeb={() => props.onOpenForwardWeb(forward)}
-                  onEdit={() => props.onEditForward(forward)}
-                  onDelete={() => props.onDeleteForward(forward)}
-                />
-              ))}
-            </div>
-          )}
+          <HostForwards language={lang} host={props.host} actions={props.forwardActions} />
         </div>
       ),
   );

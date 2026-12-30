@@ -30,8 +30,8 @@ export const quickStart: GuideSection = {
     {
       title: ["查看结果", "Check the result"],
       body: [
-        "复制进度看「传输队列」，运行中的转发看「主页」，遇到连接错误可查看「日志」。",
-        "Check the Transfer queue for copy progress, Home for running forwards, and Logs for connection errors.",
+        "在「主页」查看当前连接，点击置顶主机的「端口转发」管理规则。复制进度看「传输队列」，连接错误看「日志」。",
+        "Check active connections on Home. Choose Port Forwarding beside a pinned host to manage its rules. See the Transfer queue for copy progress and Logs for connection errors.",
       ],
     },
   ],
@@ -197,8 +197,8 @@ export const guideSections = {
       {
         title: ["从主页管理运行中的转发", "Manage running forwards from Home"],
         body: [
-          "主页显示当前连接、置顶主机和最近关键事件。可以打开置顶主机的远程连接、在浏览器打开转发地址、断开单条转发，或点击「全部断开」。",
-          "Home shows current connections, pinned hosts, and recent key events. Open a pinned host in Remote Connections, open a forwarded address in your browser, disconnect one forward, or choose Stop All.",
+          "点击置顶主机旁的「远程连接」可打开远程目录。点击「端口转发」可查看、新建或编辑规则，连接、断开或在浏览器打开服务。弹窗里的「全部断开」仅影响该主机，主页「当前连接」里的「全部断开」会断开所有主机的转发。",
+          "Use Remote Connection beside a pinned host to open a remote folder. Choose Port Forwarding to view, add, edit, connect, or disconnect forwards and open services in your browser. Stop All in the dialog affects only that host. Stop All under Current Connections affects every host.",
         ],
       },
       {
@@ -293,6 +293,13 @@ export const guideSections = {
         body: [
           "「开机自启」默认关闭，开启后会在登录 Windows 时启动 SSHDeck。在「关闭按钮行为」选择询问、最小化到托盘或退出。托盘模式会继续传输和转发，退出应用会停止这些后台任务。",
           "Enable Launch at login in Settings to open SSHDeck when you sign in to Windows. It is off by default. Set Close button behavior to ask, minimize to tray, or quit. Transfers and forwards continue in the tray and stop when the app exits.",
+        ],
+      },
+      {
+        title: ["双栏主机列表", "Two-column host lists"],
+        body: [
+          "窗口足够宽时，「远程连接」和「端口转发」默认每行显示两台主机。窗口变窄时自动切换为单栏。若希望始终使用单栏，在「设置」中关闭「双栏主机列表」。",
+          "Remote Connections and Port Forwarding show two hosts per row by default when space allows. Narrow windows use one column. To keep a single column at any width, turn off Two-column host lists in Settings.",
         ],
       },
       {

@@ -158,7 +158,7 @@ pub struct AppSettings {
     pub close_behavior: String,
     #[serde(default)]
     pub auto_sort_hosts: bool,
-    #[serde(default)]
+    #[serde(default = "default_two_column_hosts")]
     pub two_column_hosts: bool,
     /// When true, a newer signed release found on startup is downloaded and installed automatically;
     /// when false, the app only surfaces an "update available" notice and lets the user install it.
@@ -177,6 +177,10 @@ fn default_close_behavior() -> String {
     "ask".to_string()
 }
 
+fn default_two_column_hosts() -> bool {
+    true
+}
+
 fn default_update_channel() -> String {
     "stable".to_string()
 }
@@ -190,7 +194,7 @@ impl Default for AppSettings {
             log_level: "info".to_string(),
             close_behavior: default_close_behavior(),
             auto_sort_hosts: false,
-            two_column_hosts: false,
+            two_column_hosts: default_two_column_hosts(),
             auto_update: false,
             update_channel: default_update_channel(),
         }
@@ -200,6 +204,22 @@ impl Default for AppSettings {
 #[cfg(test)]
 mod settings_tests {
     use super::AppSettings;
+
+    #[test]
+    fn two_column_hosts_default_on_and_respect_saved_single_column() {
+        assert!(AppSettings::default().two_column_hosts);
+        let mut saved = serde_json::json!({
+            "theme": "light",
+            "language": "zh-CN",
+            "logLevel": "info"
+        });
+        let legacy: AppSettings = serde_json::from_value(saved.clone()).unwrap();
+        assert!(legacy.two_column_hosts);
+
+        saved["twoColumnHosts"] = false.into();
+        let single: AppSettings = serde_json::from_value(saved).unwrap();
+        assert!(!single.two_column_hosts);
+    }
 
     #[test]
     fn settings_saved_before_accent_colors_keep_the_display_mode() {

@@ -30,7 +30,7 @@ export function installTauriFixture() {
     logLevel: "info",
     closeBehavior: "ask",
     autoSortHosts: false,
-    twoColumnHosts: false,
+    twoColumnHosts: true,
     autoUpdate: false,
     updateChannel: "preview",
     ...JSON.parse(sessionStorage.getItem("sshdeck.fixture.settings") ?? "{}"),
@@ -56,6 +56,13 @@ export function installTauriFixture() {
       }
     },
   });
+  function updateForwards(hostId, update) {
+    const index = hosts.findIndex((host) => host.id === hostId);
+    const host = hosts[index];
+    // Replace the host so dialogs must use the refreshed list, as with real IPC.
+    hosts[index] = { ...host, forwards: update(host.forwards) };
+    return hosts[index];
+  }
   function listing(sessionId, path) {
     const remote = !!sessions.get(sessionId);
     const nested = path.endsWith("Projects");
@@ -172,6 +179,35 @@ export function installTauriFixture() {
         }
         case "list_hosts":
           return [...hosts];
+        case "probe_connection":
+          return args.hostId === "password" ? "password_required" : "ready";
+        case "save_forward": {
+          const f = args.forward;
+          const saved = {
+            ...f, status: f.status ?? "stopped",
+            bindDisplay: `${f.bindHost}:${f.bindPort}`,
+            targetDisplay: f.mode === "dynamic" ? "SOCKS proxy" : `${f.targetHost}:${f.targetPort}`,
+          };
+          return updateForwards(args.hostId, (rules) => [
+            ...rules.filter((rule) => rule.id !== saved.id), saved,
+          ]);
+        }
+        case "delete_forward":
+          return updateForwards(args.hostId, (rules) => rules.filter((rule) => rule.id !== args.forwardId));
+        case "connect_forward":
+        case "connect_forward_with_password":
+        case "disconnect_forward":
+        case "disconnect_host": {
+          if (command === "connect_forward_with_password" && args.password !== "correct") {
+            throw new Error("Forward authentication failed");
+          }
+          const status = command.startsWith("connect_") ? "running" : "stopped";
+          return updateForwards(args.hostId, (rules) => rules.map((forward) =>
+            command === "disconnect_host" || forward.id === args.forwardId
+              ? { ...forward, status }
+              : forward,
+          ));
+        }
         case "move_host": {
           const from = hosts.findIndex((host) => host.id === args.id);
           const to = hosts.findIndex((host) => host.id === args.targetId);
@@ -220,7 +256,7 @@ export function installTauriFixture() {
           return version ? {version, notes: "Release notes"} : null;
         }
         case "plugin:app|version":
-          return sessionStorage.getItem("sshdeck.fixture.version") || "0.4.7-beta.1";
+          return sessionStorage.getItem("sshdeck.fixture.version") || "0.4.7-beta.2";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);
