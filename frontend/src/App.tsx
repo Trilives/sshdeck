@@ -10,7 +10,7 @@ import { AppSidebar, type AppPage } from "./components/AppSidebar";
 import { AppDialogs, type HostKeyRequest } from "./components/AppDialogs";
 import { ForwardHostPicker } from "./components/ForwardHostPicker";
 import type { ForwardActions } from "./components/HostForwards";
-import { HostForwardsDialog } from "./components/dialogs/forwards";
+import { ChangePortDialog, HostForwardsDialog } from "./components/dialogs/forwards";
 import { ToastNotifications } from "./components/ToastNotifications";
 import { DashboardPage } from "./pages/DashboardPage";
 import { PortForwardingPage } from "./pages/PortForwardingPage";
@@ -68,6 +68,7 @@ export function App() {
   const [forwardDialog, setForwardDialog] = useState<{ hostId: string; draft: Forward } | null>(null);
   const [forwardHostPickerOpen, setForwardHostPickerOpen] = useState(false);
   const [pinnedForwardHostId, setPinnedForwardHostId] = useState<string | null>(null);
+  const [portTarget, setPortTarget] = useState<{ host: Host; forward: Forward } | null>(null);
   const [sendCmd, setSendCmd] = useState<{ hostId: string; hostName: string } | null>(null);
   const [command, setCommand] = useState("");
   const [commandOutput, setCommandOutput] = useState("");
@@ -107,9 +108,10 @@ export function App() {
   const { update, checkForUpdate, installUpdate } = useUpdates(appVersion, settingsReady ? settings : null);
 
   const language = settings.language;
-  const modalOpen = Boolean(
+  const appDialogOpen = Boolean(
     hostDialog || forwardDialog || sendCmd || passwordTarget || keyUploadTarget || hostKeyTarget || criticalError || connectError || selectHosts || importConflict || deleteHostTarget || sshMissing || historyDialog || vscodeMissing || closePrompt,
   );
+  const modalOpen = appDialogOpen || !!portTarget;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -441,6 +443,28 @@ export function App() {
   }
 
   // ---- Forward CRUD ----
+  async function changeForwardPort(port: number) {
+    if (!portTarget) return;
+    const { host, forward } = portTarget;
+    try {
+      const updated = await api.changeForwardPort(host.id, forward.id, port);
+      const rule = updated.forwards.find((item) => item.id === forward.id);
+      if (rule) {
+        const message = rule.mode !== "remote" && rule.bindPort !== String(port)
+          ? t(language, "portInUse").replace("{port}", String(port)).replace("{actual}", rule.bindPort)
+          : t(language, "portChanged");
+        setNotice(`${message}\n${rule.bindDisplay} → ${rule.targetDisplay}`);
+      }
+      // Show the returned listener immediately. Ignore any older poll still in flight.
+      hostsRequest.current++;
+      setHosts((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setPortTarget(null);
+    } catch (err) {
+      void refreshHosts();
+      throw err;
+    }
+  }
+
   async function saveForward() {
     if (!forwardDialog) return;
     const { hostId, draft } = forwardDialog;
@@ -780,6 +804,7 @@ export function App() {
     onConnectForward: connectForward,
     onDisconnectForward: disconnectForward,
     onOpenForwardWeb: openForwardWeb,
+    onChangePort: (host, forward) => setPortTarget({ host, forward }),
     onEditForward: (host, forward) => setForwardDialog({ hostId: host.id, draft: forward }),
     onDeleteForward: deleteForward,
   };
@@ -817,6 +842,15 @@ export function App() {
           {notifications}
         </HostForwardsDialog>
       ) : createPortal(notifications, document.body)}
+      {portTarget && !appDialogOpen && (
+        <ChangePortDialog
+          language={language}
+          host={portTarget.host}
+          forward={portTarget.forward}
+          onClose={() => setPortTarget(null)}
+          onSave={changeForwardPort}
+        />
+      )}
       <div className="flex h-full min-h-0">
         <AppSidebar
           language={language}
@@ -853,6 +887,7 @@ export function App() {
                 }}
                 onDisconnectForward={disconnectForward}
                 onOpenForwardWeb={openForwardWeb}
+                onChangePort={forwardActions.onChangePort}
                 onOpenHostForwards={(host) => setPinnedForwardHostId(host.id)}
                 onOpenRemoteConnection={openRemoteConnection}
               />

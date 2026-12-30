@@ -26,7 +26,8 @@ pub struct ManagedTunnel {
     pub child: Option<Child>,
     pub stop_requested: bool,
     pub password: Option<String>,
-    /// Unique per (re)start. A reconnect watcher only resurrects an entry whose generation still matches its own,
+    /// Unique per watcher. An in-place port change keeps the live watcher and its generation.
+    /// A reconnect watcher only resurrects an entry whose generation still matches its own,
     /// so a tunnel that was disconnected/deleted (and possibly reconnected) in the meantime can't be revived.
     pub generation: u64,
 }

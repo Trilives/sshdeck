@@ -8,7 +8,7 @@ use crate::state::AppState;
 use crate::util::{lock_error, now_millis};
 use crate::validate::hostname_chars_ok;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_hosts(state: State<AppState>) -> Result<Vec<HostView>, String> {
     let auto_sort = state.settings.lock().map_err(lock_error)?.auto_sort_hosts;
     let mut hosts = state.hosts.lock().map_err(lock_error)?.clone();

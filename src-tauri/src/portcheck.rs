@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::process::{Command, Stdio};
 
 use crate::state::AppState;
@@ -7,8 +7,8 @@ use crate::util::no_window;
 pub enum PortConflict {
     /// Port is used by another running forward in this app; carries that forward's name.
     Internal { forward_name: String },
-    /// Port is used by another local process; carries the process name and PID.
-    External { process: String, pid: String },
+    /// Port is used by another local process; look up the name only when displaying an error.
+    External { pid: u32 },
 }
 
 impl PortConflict {
@@ -21,7 +21,9 @@ impl PortConflict {
                     format!("Port {port} is already used by this app's forward \"{forward_name}\".")
                 }
             }
-            PortConflict::External { process, pid } => {
+            PortConflict::External { pid } => {
+                let process =
+                    process_name(&pid.to_string()).unwrap_or_else(|| "unknown".to_string());
                 if zh {
                     format!("端口 {port} 已被进程 {process} (PID {pid}) 占用。")
                 } else {
@@ -32,82 +34,93 @@ impl PortConflict {
     }
 }
 
-/// Increment from `start_port`, returning the first port that doesn't conflict with another forward in this app or a system process (up to 200 tries).
-/// Returns None if `start_port` is invalid (not a number), leaving the caller to handle the original value.
-pub fn find_free_port(state: &AppState, start_port: &str, exclude_forward_id: &str) -> Option<String> {
-    let mut port: u16 = start_port.trim().parse().ok()?;
-    for _ in 0..200 {
-        let candidate = port.to_string();
-        if detect_conflict(state, &candidate, exclude_forward_id).is_none() {
-            return Some(candidate);
-        }
-        port = port.checked_add(1)?;
-    }
-    None
+/// Take one snapshot even if many consecutive ports are busy.
+pub fn find_free_port(
+    state: &AppState,
+    start_port: &str,
+    exclude_forward_id: &str,
+) -> Option<String> {
+    let start = start_port.trim().parse::<u16>().ok()?;
+    let occupied = occupied_ports(state, exclude_forward_id);
+    next_free(start, &occupied).map(|port| port.to_string())
 }
 
-/// Check whether a listening port conflicts. `exclude_forward_id` is the forward currently being operated on; it doesn't count as a conflict with itself.
+fn next_free(start: u16, occupied: &HashMap<u16, PortConflict>) -> Option<u16> {
+    (start..=u16::MAX)
+        .take(200)
+        .find(|port| !occupied.contains_key(port))
+}
+
 pub fn detect_conflict(
     state: &AppState,
     port: &str,
     exclude_forward_id: &str,
 ) -> Option<PortConflict> {
-    let port = port.trim();
-    if port.is_empty() {
-        return None;
-    }
+    let port = port.trim().parse::<u16>().ok()?;
+    occupied_ports(state, exclude_forward_id).remove(&port)
+}
 
-    // 1) Collect the ssh process PIDs of all running forwards in this app, while also checking for an in-app port conflict.
-    //    Note: this holds the tunnels lock and checks child process state directly; don't call status_for here, which would re-lock.
-    let mut own_pids: HashSet<u32> = HashSet::new();
+fn occupied_ports(state: &AppState, exclude_forward_id: &str) -> HashMap<u16, PortConflict> {
+    let mut occupied = HashMap::new();
+    let mut own_listener = None;
     if let Ok(mut tunnels) = state.tunnels.lock() {
         for (id, tunnel) in tunnels.iter_mut() {
-            // Only count child processes that are still running (disconnected/exited forwards are already removed from the map, but double-check here).
-            let pid = match tunnel.child.as_mut() {
-                Some(child) => {
-                    if child.try_wait().ok().flatten().is_none() {
-                        child.id()
-                    } else {
-                        continue;
-                    }
-                }
-                None => continue,
+            if !tunnel.forward.binds_local_port() {
+                continue;
+            }
+            let Some(child) = tunnel.child.as_mut() else {
+                continue;
             };
-            own_pids.insert(pid);
-            if id != exclude_forward_id
-                && tunnel.forward.binds_local_port()
-                && tunnel.forward.bind_port.trim() == port
-            {
-                return Some(PortConflict::Internal {
-                    forward_name: tunnel.forward.name.clone(),
-                });
+            if !matches!(child.try_wait(), Ok(None)) {
+                continue;
+            }
+            let Ok(port) = tunnel.forward.bind_port.trim().parse::<u16>() else {
+                continue;
+            };
+            if id == exclude_forward_id {
+                own_listener = Some((port, child.id()));
+            } else {
+                occupied.insert(
+                    port,
+                    PortConflict::Internal {
+                        forward_name: tunnel.forward.name.clone(),
+                    },
+                );
             }
         }
     }
-
-    // 2) OS level: skip this app's own ssh processes; only other processes count as occupying the port.
-    if let Some((pid, process)) = port_listener(port, &own_pids) {
-        return Some(PortConflict::External { process, pid });
+    if let Some(text) = capture("netstat", &["-ano"]) {
+        add_listeners(&mut occupied, &text, own_listener);
     }
-
-    None
+    occupied
 }
 
-/// Return the (pid, process_name) listening on the given port, ignoring this app's own ssh processes.
-fn port_listener(port: &str, own_pids: &HashSet<u32>) -> Option<(String, String)> {
-    for (pid, process) in find_listeners(port) {
-        // A process started by this app doesn't count as occupying the port.
-        if own_pids.contains(&pid) {
+/// Only ignore the exact listener being replaced. Another PID on the same port still counts.
+fn add_listeners(
+    occupied: &mut HashMap<u16, PortConflict>,
+    text: &str,
+    own_listener: Option<(u16, u32)>,
+) {
+    for line in text.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let [protocol, local, _, status, pid, ..] = fields.as_slice() else {
+            continue;
+        };
+        if !protocol.eq_ignore_ascii_case("TCP") || !status.eq_ignore_ascii_case("LISTENING") {
             continue;
         }
-        let name = if process.trim().is_empty() {
-            "unknown".to_string()
-        } else {
-            process
+        let Some((_, port)) = local.rsplit_once(':') else {
+            continue;
         };
-        return Some((pid.to_string(), name));
+        let (Ok(port), Ok(pid)) = (port.parse::<u16>(), pid.parse::<u32>()) else {
+            continue;
+        };
+        if own_listener != Some((port, pid)) {
+            occupied
+                .entry(port)
+                .or_insert(PortConflict::External { pid });
+        }
     }
-    None
 }
 
 /// Capture a helper command's stdout, returning None if the program can't be launched.
@@ -121,20 +134,6 @@ fn capture(program: &str, args: &[&str]) -> Option<String> {
     no_window(&mut command);
     let output = command.output().ok()?;
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-/// `netstat -ano` for the PID, then `tasklist` for the process name.
-fn find_listeners(port: &str) -> Vec<(u32, String)> {
-    let Some(text) = capture("netstat", &["-ano", "-p", "tcp"]) else {
-        return Vec::new();
-    };
-    parse_netstat_pids(&text, port)
-        .into_iter()
-        .map(|pid| {
-            let name = process_name(&pid.to_string()).unwrap_or_else(|| "unknown".to_string());
-            (pid, name)
-        })
-        .collect()
 }
 
 /// Look up the process name for a PID via `tasklist`.
@@ -151,35 +150,32 @@ fn process_name(pid: &str) -> Option<String> {
     }
 }
 
-/// Parse the PIDs listening on `port` from `netstat -ano -p tcp` output.
-/// Line shape: `TCP  0.0.0.0:8000  0.0.0.0:0  LISTENING  1234`.
-fn parse_netstat_pids(text: &str, port: &str) -> Vec<u32> {
-    let needle = format!(":{port}");
-    let mut pids = Vec::new();
-    for line in text.lines() {
-        let cols: Vec<&str> = line.split_whitespace().collect();
-        if cols.len() < 5 || !cols[3].eq_ignore_ascii_case("LISTENING") {
-            continue;
-        }
-        if let Some(idx) = cols[1].rfind(':') {
-            if cols[1][idx..] == needle {
-                if let Ok(pid) = cols[4].parse::<u32>() {
-                    pids.push(pid);
-                }
-            }
-        }
-    }
-    pids
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn netstat_extracts_listening_pid() {
-        let text = "  TCP    0.0.0.0:8000     0.0.0.0:0   LISTENING   1234\n\
-                      TCP    0.0.0.0:9000     0.0.0.0:0   LISTENING   5678";
-        assert_eq!(parse_netstat_pids(text, "8000"), vec![1234]);
+    fn increment_past_local_listeners_but_allow_reusing_our_own_port() {
+        let text = "TCP 0.0.0.0:8000 0.0.0.0:0 LISTENING 1234
+                    TCP [::]:8001 [::]:0 LISTENING 5678
+                    TCP 127.0.0.1:8002 127.0.0.1:3456 ESTABLISHED 1234
+                    UDP 0.0.0.0:8002 *:* 1234";
+        let mut ports = HashMap::new();
+        add_listeners(&mut ports, text, Some((8000, 1234)));
+        assert_eq!(next_free(8000, &ports), Some(8000));
+        add_listeners(
+            &mut ports,
+            "TCP 127.0.0.1:8000 0.0.0.0:0 LISTENING 9876",
+            Some((8000, 1234)),
+        );
+        assert_eq!(next_free(8000, &ports), Some(8002));
+    }
+
+    #[test]
+    fn port_increment_never_wraps_at_65535() {
+        let mut ports = HashMap::new();
+        assert_eq!(next_free(65535, &ports), Some(65535));
+        ports.insert(65535, PortConflict::External { pid: 42 });
+        assert_eq!(next_free(65535, &ports), None);
     }
 }

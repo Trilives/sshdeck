@@ -172,7 +172,7 @@ shadows use the active accent palette.
 | Host | `list_hosts` `save_host` `move_host` `set_host_pinned` `delete_host` | `move_host` reorders within a pin group. Deleting a host disconnects its forwards first. |
 | Files | `open_file_session` `list_files` `close_file_session` `start_file_transfer` `list_file_transfers` `list_transfer_folders` `cancel_file_transfer` `setup_direct_access` | Browser sessions and cancellable transfers, with actual transfer folders tracked per endpoint |
 | Import/export | `read_import_file` `read_import_ssh_config` `import_hosts` `export_hosts_to_file` `export_hosts_to_ssh_config` | dedup by sshHost/IP; strategy `""` detects conflicts, `overwrite`, or `skip` |
-| Forward | `save_forward` `delete_forward` `connect_forward[_with_password]` `disconnect_forward` `disconnect_host` `disconnect_all` | connect probes first; port-in-use is only checked at connect time |
+| Forward | `save_forward` `change_forward_port` `delete_forward` `connect_forward[_with_password]` `disconnect_forward` `disconnect_host` `disconnect_all` | Local listener conflicts are checked on quick port changes and when connecting. |
 | Command/Terminal | `send_command` `open_terminal` `open_url` | `send_command` runs blocking SSH work through the async runtime's blocking pool, keeping IPC/UI responsive; `open_terminal(hostId, path?)` opens the shell (a non-empty `path` first `cd`s into it); `open_url` opens http/https in the default browser |
 | Keys/Probe | `upload_public_key` `probe_connection` `get_host_fingerprint` `remove_known_host` | `probe_connection` returns `ready｜password_required｜host_key_changed`, or an Err with a reason for unreachable hosts |
 | Settings/Logs | `get_settings` `save_settings_cmd` `list_logs` `get_launch_at_login` `set_launch_at_login` | The default appearance is light with a blue accent. Launch at login is opt-in. |
@@ -186,9 +186,13 @@ Events: `log-entry` (one log line); `critical-error` (forward exited with code 2
 
 ## 7. Key Flows
 
-- **Automatic local port fallback** (local/dynamic only): `start_tunnel` calls `find_free_port`, incrementing from the
-  configured `bindPort` up to 200 times. `detect_conflict` checks both this app's other running forwards and the OS
-  (`netstat` + `tasklist`, ignoring this app's own `ssh.exe` PIDs). The actual port used overrides `bindPort`/`bindDisplay` in
+- **Quick port changes** use `change_forward_port` on a blocking worker. Local and Remote set both ends to the requested
+  port. Dynamic changes only the listener. Stopped rules stay stopped, including those with a pending automatic retry.
+  For running rules, the replacement SSH process uses the session password and takes over the existing watcher.
+  When the listener must be reused, a failed change triggers an attempt to restore the previous tunnel.
+- **Automatic local port fallback** applies to Local and Dynamic listeners. `find_free_port` checks up to 200 candidates
+  starting with the requested port, using one snapshot of other forwards and Windows TCP listeners from `netstat`.
+  It excludes the rule's own listener and leaves the target port unchanged. The actual port used overrides `bindPort`/`bindDisplay` in
   the view, so Home, the forward row, and "Open in browser" always point at what's really listening. Remote mode listens on
   the remote side, so no local check applies.
 - **Connect / auto-reconnect**: `connect_forward` builds `ssh -N -T -L/-R/-D … user@host` and runs it with `CREATE_NO_WINDOW`;
@@ -203,7 +207,7 @@ Events: `log-entry` (one log line); `critical-error` (forward exited with code 2
 - **External terminal**: `open_terminal` opens a visible, independent PowerShell window running interactive `ssh`; it's not
   tracked or cleaned up by the app. A non-empty `path` allocates a pty (`-t`) and `cd`s into that remote dir before the
   login shell. Successful launches record a `terminal-path` or plain `terminal` entry.
-- **Remote Connection**: the per-host "Remote Connection" button (and the single Home icon) opens `RemoteConnectionDialog`.
+- **Remote Connection** opens `RemoteConnectionDialog` from the right-hand button on a pinned host. The left button opens `HostForwardsDialog`.
   It lists the host's remote **paths** — `list_history` merges Remote-SSH's `state.vscdb` (preferred, freshest) with
   `storage.json` (fallback), matched to the host by IP. Clicking a record opens a terminal `cd`'d into that path; the
   VS Code button opens it in VS Code (`vscode_open` by URI, else `vscode_open_path`); the pen icon fills the manual field.

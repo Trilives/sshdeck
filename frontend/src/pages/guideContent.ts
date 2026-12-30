@@ -183,6 +183,13 @@ export const guideSections = {
         ],
       },
       {
+        title: ["更改端口号", "Change port"],
+        body: [
+          "在「当前连接」、置顶主机的转发弹窗或「端口转发」页点击规则旁的 #，输入端口号并按回车。Local 同时改两端，本机端口被占用时只顺延本机端口。Remote 同时修改远端监听和本机目标，Dynamic 只改本机监听。运行中的规则会重连，已停止的规则不会自动启动。",
+          "Select # beside a forward in Current Connections, a pinned host’s dialog, or Port Forwarding. Enter a port and press Enter. Local changes both ports and only increments the local port if busy. Remote updates the remote listener and local destination. Dynamic changes the local listener only. Running forwards reconnect and stopped ones stay stopped.",
+        ],
+      },
+      {
         title: ["确认实际监听端口", "Check the active port"],
         body: [
           "Local 或 Dynamic 的本机端口被占用时，SSHDeck 会尝试顺延到可用端口。连接后以「主页」显示的监听地址为准。网页服务可点击「在浏览器打开」。",

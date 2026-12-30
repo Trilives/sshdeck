@@ -10,6 +10,7 @@ export interface ForwardActions {
   onConnectForward: (host: Host, forward: Forward) => void;
   onDisconnectForward: (host: Host, forward: Forward) => void;
   onOpenForwardWeb: (forward: Forward) => void;
+  onChangePort: (host: Host, forward: Forward) => void;
   onEditForward: (host: Host, forward: Forward) => void;
   onDeleteForward: (host: Host, forward: Forward) => void;
 }
@@ -47,6 +48,7 @@ export function HostForwards({ language: lang, host, actions }: {
               onConnect={() => actions.onConnectForward(host, forward)}
               onDisconnect={() => actions.onDisconnectForward(host, forward)}
               onOpenWeb={() => actions.onOpenForwardWeb(forward)}
+              onChangePort={() => actions.onChangePort(host, forward)}
               onEdit={() => actions.onEditForward(host, forward)}
               onDelete={() => actions.onDeleteForward(host, forward)}
             />

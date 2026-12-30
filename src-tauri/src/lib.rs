@@ -63,6 +63,7 @@ pub fn run() {
             commands::transfer::export_hosts_to_file,
             commands::transfer::export_hosts_to_ssh_config,
             commands::forwards::save_forward,
+            commands::forwards::change_forward_port,
             commands::forwards::delete_forward,
             commands::forwards::connect_forward,
             commands::forwards::connect_forward_with_password,

@@ -6,7 +6,7 @@ SSHDeck is a Windows app for managing SSH connections, port forwarding, and file
 
 ## Screenshots
 
-These screenshots show SSHDeck 0.4.7-beta.2 with sample hosts and files. Click an image to open the full 3200 × 2000 PNG.
+These screenshots show SSHDeck 0.4.7-beta.3 with sample hosts and files. Click an image to open the full 3200 × 2000 PNG.
 
 ### Home
 
@@ -16,6 +16,8 @@ These screenshots show SSHDeck 0.4.7-beta.2 with sample hosts and files. Click a
 <summary>Manage port forwards for a pinned host</summary>
 
 [![Port Forwarding dialog for the pinned Production host](docs/Pictures/pinned-forwards-en.png)](docs/Pictures/pinned-forwards-en.png)
+
+[![Change the local and remote ports with a single entry](docs/Pictures/change-port-en.png)](docs/Pictures/change-port-en.png)
 
 </details>
 
@@ -85,7 +87,9 @@ ssh -V
 3. Click "Connect" on the forward. The app detects the auth method automatically: it connects directly when passwordless, or pops up a password prompt when needed.
 4. Use the Home page to watch current connections and key events, and the Logs page for the full runtime log.
 
-Pin a host to keep it on **Home**. Select **Port Forwarding** beside **Remote Connection** to view its rules, add or edit a forward, connect, disconnect, or open a service in your browser. **Stop All** in this dialog affects only the selected host. **Stop All** under **Current Connections** affects every host.
+On **Home**, each pinned host has **Port Forwarding** on the left and **Remote Connection** on the right. **Stop All** in the forwarding dialog affects only that host. **Stop All** under **Current Connections** affects every host.
+
+**Switch web preview ports.** If your remote web app moves to `5173`, click **#** (Change port) beside its forward, type `5173`, and press Enter. For a Local forward, SSHDeck tries `5173` locally, then `5174`, `5175`, and so on if needed. The remote target stays at `5173`. Running forwards reconnect and stopped ones stay stopped. Once connected, select **Open in browser** to use the actual local port.
 
 In **Remote Connections**, expand a host and click **Choose folder** to browse its directories or history. Open the selected folder directly with **Terminal** or **VS Code** in the dialog.
 Both actions update the folder’s position in recent history.

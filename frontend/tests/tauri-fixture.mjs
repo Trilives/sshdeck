@@ -49,6 +49,14 @@ export function installTauriFixture() {
     setupFailure: "",
     directAlreadyReady: false,
     uploaded: [],
+    busyLocalPort: null,
+    forward(name, bindPort, status) {
+      return {
+        id: name, name, mode: "local", status, keepConnected: false,
+        bindHost: "127.0.0.1", bindPort, bindDisplay: `127.0.0.1:${bindPort}`,
+        targetHost: "127.0.0.1", targetPort: "8000", targetDisplay: "127.0.0.1:8000",
+      };
+    },
     emit(event, payload) {
       for (const [id, listener] of listeners) {
         if (listener.event === event)
@@ -194,6 +202,17 @@ export function installTauriFixture() {
         }
         case "delete_forward":
           return updateForwards(args.hostId, (rules) => rules.filter((rule) => rule.id !== args.forwardId));
+        case "change_forward_port":
+          return updateForwards(args.hostId, (rules) => rules.map((rule) => {
+            if (rule.id !== args.forwardId) return rule;
+            const busy = rule.mode !== "remote" && args.port === fixture.busyLocalPort;
+            const bindPort = String(busy ? args.port + 1 : args.port);
+            const targetPort = String(args.port);
+            return {
+              ...rule, bindPort, bindDisplay: `${rule.bindHost}:${bindPort}`,
+              ...(rule.mode !== "dynamic" && { targetPort, targetDisplay: `${rule.targetHost}:${targetPort}` }),
+            };
+          }));
         case "connect_forward":
         case "connect_forward_with_password":
         case "disconnect_forward":
@@ -256,7 +275,7 @@ export function installTauriFixture() {
           return version ? {version, notes: "Release notes"} : null;
         }
         case "plugin:app|version":
-          return sessionStorage.getItem("sshdeck.fixture.version") || "0.4.7-beta.2";
+          return sessionStorage.getItem("sshdeck.fixture.version") || "0.4.7-beta.3";
         case "plugin:event|listen": {
           const id = ++sequence;
           listeners.set(id, args);

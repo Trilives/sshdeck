@@ -1,12 +1,16 @@
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
-use crate::model::{Forward, Host, HostView, TunnelStatus};
-use crate::ssh::process::{restart_forward, start_tunnel, stop_tunnel};
-use crate::state::AppState;
+use crate::model::{Forward, Host, HostView, TunnelMode, TunnelStatus};
+use crate::portcheck::find_free_port;
+use crate::ssh::process::{restart_forward, spawn_tunnel, start_tunnel, stop_tunnel};
+use crate::state::{AppState, ManagedTunnel};
 use crate::store::write_json;
 use crate::util::{lock_error, now_millis};
 use crate::validate::validate_forward;
+
+#[cfg(test)]
+mod tests;
 
 /// Record a just-opened port in the local history (with a browser URL for local/dynamic forwards so it can be
 /// reopened), then rescan VS Code's history — opening a port is one of the moments we refresh it.
@@ -97,6 +101,117 @@ pub fn save_forward(
         }
     }
     Ok(state.host_view(state.find_host(&host_id)?))
+}
+
+#[tauri::command]
+pub async fn change_forward_port(
+    host_id: String,
+    forward_id: String,
+    port: u16,
+    app: AppHandle,
+) -> Result<HostView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let host = apply_port_change(&state, &host_id, &forward_id, port, |host, forward, current| {
+            spawn_tunnel(host, forward, &state, &app, current.password.clone(), current.generation)
+        })?;
+        let view = state.host_view(host);
+        if let Some(rule) = view.forwards.iter().find(|f| f.forward.id == forward_id) {
+            state.add_log(
+                "info",
+                format!("[{}/{}] ports updated: {} -> {}", view.name, rule.forward.name, rule.bind_display, rule.target_display),
+                Some(&app),
+            );
+        }
+        Ok(view)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+fn apply_port_change(
+    state: &AppState,
+    host_id: &str,
+    forward_id: &str,
+    port: u16,
+    launch: impl Fn(&Host, &Forward, &ManagedTunnel) -> Result<ManagedTunnel, String>,
+) -> Result<Host, String> {
+    let zh = state.is_zh();
+    if port == 0 {
+        return Err(if zh { "端口号必须在 1 到 65535 之间。" } else { "Port must be between 1 and 65535." }.into());
+    }
+    let mut hosts = state.hosts.lock().map_err(lock_error)?;
+    let mut updated = hosts.clone();
+    let host = updated.iter_mut().find(|h| h.id == host_id).ok_or("Host not found.")?;
+    let rule = host.forwards.iter_mut().find(|f| f.id == forward_id).ok_or("Forward not found.")?;
+    let requested = port.to_string();
+    rule.bind_port = if rule.binds_local_port() {
+        find_free_port(state, &requested, forward_id).ok_or_else(|| {
+            if zh { format!("从端口 {port} 起未找到可用的本机端口。") }
+            else { format!("No available local port found starting at {port}.") }
+        })?
+    } else {
+        requested.clone()
+    };
+    if rule.mode != TunnelMode::Dynamic {
+        rule.target_port = requested;
+    }
+    let forward = rule.clone();
+    let host = host.clone();
+    let mut tunnels = state.tunnels.lock().map_err(lock_error)?;
+    let running = match tunnels.get_mut(forward_id).and_then(|t| t.child.as_mut()) {
+        Some(child) => child.try_wait().map_err(|err| err.to_string())?.is_none(),
+        None => false,
+    };
+    let persist = || {
+        state.persist_hosts(&updated)?;
+        *hosts = updated;
+        Ok::<_, String>(())
+    };
+    if !running {
+        persist()?;
+        // A dropped connection may have a sleeping keep-alive retry with the old ports.
+        tunnels.remove(forward_id);
+        return Ok(host);
+    }
+
+    // Keep the existing watcher. It reads the current child and snapshot under this lock.
+    let current = tunnels.get_mut(forward_id).unwrap();
+    if current.forward.bind_port == forward.bind_port {
+        if current.forward.target_port == forward.target_port {
+            persist()?;
+            return Ok(host);
+        }
+        // Only a reused listener must be released before testing the new destination.
+        if let Some(mut child) = current.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+    let replacement = launch(&host, &forward, current).and_then(|tunnel| {
+        persist()?;
+        Ok(tunnel)
+    });
+    match replacement {
+        Ok(tunnel) => *current = tunnel,
+        Err(error) => {
+            if current.child.is_none() {
+                match launch(&current.host, &current.forward, current) {
+                    Ok(restored) => *current = restored,
+                    Err(restore) => {
+                        tunnels.remove(forward_id);
+                        return Err(if zh {
+                            format!("{error}\n原连接恢复失败：{restore}")
+                        } else {
+                            format!("{error}\nCould not restore the original tunnel: {restore}")
+                        });
+                    }
+                }
+            }
+            return Err(error);
+        }
+    }
+    Ok(host)
 }
 
 #[tauri::command]

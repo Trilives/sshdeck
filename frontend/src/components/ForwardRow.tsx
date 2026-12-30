@@ -1,8 +1,17 @@
-import { Globe, Pencil, Plug, PlugZap, Trash2 } from "lucide-react";
+import { Globe, Hash, Pencil, Plug, PlugZap, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { StatusBadge } from "./StatusBadge";
 import { t } from "../i18n";
 import type { Forward, Language } from "../types";
+
+export function ChangePortButton({ language, onClick }: { language: Language; onClick: () => void }) {
+  const label = t(language, "changePort");
+  return (
+    <Button variant="ghost" onClick={onClick} aria-haspopup="dialog" aria-label={label} title={label}>
+      <Hash size={16} aria-hidden />
+    </Button>
+  );
+}
 
 export function ForwardRow(props: {
   language: Language;
@@ -10,6 +19,7 @@ export function ForwardRow(props: {
   onConnect: () => void;
   onDisconnect: () => void;
   onOpenWeb: () => void;
+  onChangePort: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -20,7 +30,7 @@ export function ForwardRow(props: {
     <div className="forward-rule flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950">
       <div className="forward-rule-info min-w-0 flex-[1_1_8rem]">
         <div title={props.forward.name} className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{props.forward.name}</div>
-        <div title={route} className="forward-rule-route mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+        <div title={route} className="forward-rule-route mt-0.5 text-xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
           <span className="uppercase">{props.forward.mode}</span>
           {" · "}
           {route}
@@ -28,6 +38,7 @@ export function ForwardRow(props: {
       </div>
       <StatusBadge language={lang} status={props.forward.status} />
       <div className="forward-rule-actions flex max-w-full flex-wrap gap-2 whitespace-nowrap">
+        <ChangePortButton language={lang} onClick={props.onChangePort} />
         {running && (
           <Button variant="ghost" onClick={props.onOpenWeb} aria-label={t(lang, "openWeb")} title={t(lang, "openWeb")}>
             <Globe size={15} />

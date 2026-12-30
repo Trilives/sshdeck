@@ -227,16 +227,9 @@ test("long dashboard events keep the cards and connection actions within the win
       "channel 1: open failed: connect failed: ".repeat(20) +
       "x".repeat(300);
     await page.evaluate((message) => {
-      const { hosts, logs } = window.fixture;
+      const { hosts, logs, forward } = window.fixture;
       hosts[0].pinned = true;
-      hosts[0].forwards = [{
-        id: "dashboard-forward",
-        name: "Web",
-        mode: "local",
-        status: "running",
-        bindDisplay: "127.0.0.1:18000",
-        targetDisplay: "127.0.0.1:8000",
-      }];
+      hosts[0].forwards = [forward("Web", "18000", "running")];
       logs.push({ level: "warning", timestamp: "2026-11-26 15:41:52", message });
     }, message);
     await page.getByRole("button", { name: "主页", exact: true }).click();
@@ -254,9 +247,14 @@ test("long dashboard events keep the cards and connection actions within the win
     }));
     assert.equal(dimensions.content, dimensions.available, "the dashboard must not scroll horizontally");
     assert.equal(await event.getAttribute("title"), message, "the full log is available on hover");
-    for (const name of ["新建", "全部断开", "在浏览器打开", "断开", "远程连接"]) {
-      const action = await dashboard.getByRole("button", { name, exact: true }).boundingBox();
-      assert.ok(action && action.x + action.width <= dimensions.right, name + " must fit in the dashboard");
+    for (const row of [["新建", "全部断开"], ["更改端口号", "在浏览器打开", "断开"], ["端口转发", "远程连接"]]) {
+      let previousRight = 0;
+      for (const name of row) {
+        const action = await dashboard.getByRole("button", { name, exact: true }).boundingBox();
+        assert.ok(action && action.x >= previousRight && action.x + action.width <= dimensions.right,
+          row.join(", ") + " must fit in order on the dashboard");
+        previousRight = action.x + action.width;
+      }
     }
     assert.deepEqual(errors, []);
   }));
@@ -834,7 +832,7 @@ test("paired host details align by default and stay usable with long paths and m
     assert.ok(await rules.locator(".forward-rule-actions").first().evaluate((group) => {
       const { left, right, top } = group.getBoundingClientRect();
       const buttons = [...group.children].map((button) => button.getBoundingClientRect());
-      return buttons.length === 4 && buttons.every((button) => button.top === top && button.height === 32) &&
+      return buttons.length === 5 && buttons.every((button) => button.top === top && button.height === 32) &&
         buttons[0].left === left && Math.abs(buttons.at(-1).right - right) < 1;
     }));
     await rules.getByText("Rule 9", { exact: true }).scrollIntoViewIfNeeded();
@@ -1587,15 +1585,10 @@ test("pinned host forwarding stays on the dashboard and controls only the chosen
   withPage(async (page, errors) => {
     await page.setViewportSize({ width: 980, height: 640 });
     await page.evaluate(() => {
-      const { hosts } = window.fixture;
-      const rule = (name, bindPort, status) => ({
-        id: name, name, mode: "local", status, keepConnected: false,
-        bindHost: "127.0.0.1", bindPort, bindDisplay: `127.0.0.1:${bindPort}`,
-        targetHost: "127.0.0.1", targetPort: "8000", targetDisplay: "127.0.0.1:8000",
-      });
+      const { hosts, forward } = window.fixture;
       hosts[0].pinned = hosts[3].pinned = true;
-      hosts[0].forwards = [rule("Web", "18000", "running")];
-      hosts[3].forwards = [rule("API", "18001", "stopped")];
+      hosts[0].forwards = [forward("Web", "18000", "running")];
+      hosts[3].forwards = [forward("API", "18001", "stopped")];
     });
     await page.getByRole("button", { name: "主页", exact: true }).click();
     const shortcut = (name) => page.getByRole("group", { name, exact: true })
@@ -1674,5 +1667,82 @@ test("a pinned host's rules return after canceling the editor or authenticating 
     await empty.waitFor();
     await dialog.getByRole("button", { name: "关闭", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));
+
+test("changing a running port opens the actual local listener after a port conflict", () =>
+  withPage(async (page, errors) => {
+    await page.evaluate(() => {
+      const { hosts, forward } = window.fixture;
+      hosts[0].forwards = [forward("Web", "18000", "running")];
+      hosts[3].forwards = [forward("API", "9000", "running")];
+      window.fixture.busyLocalPort = 18000;
+    });
+    await page.getByRole("button", { name: "主页", exact: true }).click();
+    const row = page.getByText("API", { exact: true }).locator("xpath=../..");
+    await row.getByRole("button", { name: "更改端口号", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: /更改端口号/ });
+    const port = editor.getByRole("textbox", { name: /新端口号/ });
+    assert.equal(await port.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd)), "8000");
+    await port.fill("18000");
+    await port.press("Enter");
+    await editor.waitFor({ state: "hidden" });
+    await page.getByRole("status").filter({ hasText: "本机端口 18000 已被占用，已改用 18001" }).waitFor({ timeout: 4000 });
+    await row.getByTitle("127.0.0.1:18001 → 127.0.0.1:18000").waitFor();
+    await row.getByRole("button", { name: "在浏览器打开", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.fixture.requests.filter(
+      ({ command }) => command === "change_forward_port" || command === "open_url",
+    )), [
+      { command: "change_forward_port", hostId: "slow", forwardId: "API", port: 18000 },
+      { command: "open_url", url: "http://127.0.0.1:18001" },
+    ]);
+    assert.deepEqual(errors, []);
+  }, { connectLocal: false }));
+
+test("changing a stopped port validates input and keeps automatic reconnect idle", () =>
+  withPage(async (page, errors) => {
+    await page.evaluate(() => {
+      const { hosts, forward } = window.fixture;
+      hosts[0].pinned = true;
+      hosts[0].forwards = [{ ...forward("API", "8000", "stopped"), keepConnected: true }];
+    });
+    const nav = (name) => page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
+    const change = (scope) => scope.getByRole("button", { name: "更改端口号", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: /更改端口号/ });
+    const port = editor.getByRole("textbox", { name: /新端口号/ });
+    const save = editor.getByRole("button", { name: "保存", exact: true });
+    await nav("主页");
+    await page.getByRole("group", { name: "Remote ready" }).getByRole("button", { name: "端口转发" }).click();
+    const pinned = page.getByRole("dialog", { name: /端口转发.*Remote ready/ });
+    await change(pinned);
+    for (const invalid of ["0", "1.5", "65536"]) {
+      await port.fill(invalid);
+      await editor.getByText("请输入 1 到 65535 之间的整数。").waitFor();
+      assert.ok(await save.isDisabled());
+      await port.press("Enter");
+      assert.ok(await editor.isVisible());
+    }
+    await port.fill("9090");
+    await editor.getByRole("button", { name: "取消", exact: true }).click();
+    await change(pinned);
+    assert.equal(await port.inputValue(), "8000");
+    await port.fill("65535");
+    await save.click();
+    const route = "127.0.0.1:65535 → 127.0.0.1:65535";
+    await pinned.getByTitle(route).waitFor();
+    await pinned.getByText("已停止", { exact: true }).waitFor();
+    await pinned.locator("header").getByRole("button", { name: "关闭", exact: true }).click();
+
+    await nav("端口转发");
+    await page.getByRole("button", { name: /^Remote ready\b/ }).click();
+    const details = page.getByRole("region", { name: "Remote ready" });
+    await change(details);
+    await port.fill("8080");
+    await port.press("Escape");
+    await editor.waitFor({ state: "hidden" });
+    await details.getByTitle(route).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.fixture.requests.filter(({ command }) =>
+      command.includes("forward") || command === "probe_connection",
+    )), [{ command: "change_forward_port", hostId: "ready", forwardId: "API", port: 65535 }]);
     assert.deepEqual(errors, []);
   }, { connectLocal: false }));

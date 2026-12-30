@@ -36,6 +36,8 @@ export const api = {
 
   // Port forwards (level 2)
   saveForward: (hostId: string, forward: Forward) => invoke<Host>("save_forward", { hostId, forward }),
+  changeForwardPort: (hostId: string, forwardId: string, port: number) =>
+    invoke<Host>("change_forward_port", { hostId, forwardId, port }),
   deleteForward: (hostId: string, forwardId: string) => invoke<Host>("delete_forward", { hostId, forwardId }),
   connectForward: (hostId: string, forwardId: string) => invoke<Host>("connect_forward", { hostId, forwardId }),
   connectForwardWithPassword: (hostId: string, forwardId: string, password: string) =>

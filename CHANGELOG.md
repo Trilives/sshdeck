@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.7-beta.3
+
+- Select **#** to change a forward's ports from Home, a pinned host's dialog, or Port Forwarding. Running forwards reconnect and stopped forwards stay stopped.
+- For Local forwarding, enter the web service port once. If that port is busy locally, SSHDeck uses the next available local port and keeps the remote target unchanged.
+- Place Port Forwarding to the left of Remote Connection on pinned hosts. Update the English and Chinese screenshots and guides.
+
 ## 0.4.7-beta.2
 
 - Open Port Forwarding beside a pinned host on Home to manage its rules without leaving the dashboard. Stop All in the dialog disconnects only that host's forwards.

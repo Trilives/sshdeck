@@ -331,6 +331,12 @@ try {
     const forwards = page.getByRole("dialog", { name: /Production/ });
     await forwards.getByText("Prometheus", { exact: true }).waitFor();
     await capture("pinned-forwards");
+    const changePort = zh ? "更改端口号" : "Change port";
+    await forwards.getByRole("button", { name: changePort, exact: true }).first().click();
+    const editor = page.getByRole("dialog", { name: changePort, exact: true });
+    await editor.getByRole("textbox").fill("5173");
+    await capture("change-port");
+    await editor.getByRole("button", { name: zh ? "取消" : "Cancel", exact: true }).click();
     await forwards.getByRole("button", { name: zh ? "关闭" : "Close", exact: true }).click();
     await button(zh ? "远程连接" : "Remote Connections").click();
     for (const host of ["Production", "Development"]) {

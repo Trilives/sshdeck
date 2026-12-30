@@ -19,10 +19,21 @@ use crate::util::{lock_error, no_window};
 /// Start a forward's ssh child process and register it in the runtime state.
 pub fn start_tunnel(
     host: Host,
+    forward: Forward,
+    state: &AppState,
+    app: AppHandle,
+    password: Option<String>,
+) -> Result<(), String> {
+    start_if_current(host, forward, state, app, password, None)
+}
+
+fn start_if_current(
+    host: Host,
     mut forward: Forward,
     state: &AppState,
     app: AppHandle,
     password: Option<String>,
+    reconnect_generation: Option<u64>,
 ) -> Result<(), String> {
     // If the local port is in use, automatically fall forward to the first free port (only local/dynamic listen locally).
     // Done before locking tunnels; detect_conflict / find_free_port each take their own lock internally.
@@ -48,7 +59,18 @@ pub fn start_tunnel(
         }
     }
 
+    // A pending retry must wait for any port edit (including its port scan) to finish.
+    // Acquire the locks in the same order as the edit and release hosts before launching SSH.
+    let edits = reconnect_generation.map(|_| state.hosts.lock().map_err(lock_error)).transpose()?;
     let mut tunnels = state.tunnels.lock().map_err(lock_error)?;
+    drop(edits);
+    // A port change or disconnect can cancel a pending retry during the port scan.
+    // Check the generation under the same lock used to start and register the child.
+    if let Some(generation) = reconnect_generation {
+        if !tunnels.get(&forward.id).is_some_and(|t| t.generation == generation && !t.stop_requested) {
+            return Ok(());
+        }
+    }
     if let Some(existing) = tunnels.get_mut(&forward.id) {
         if let Some(child) = existing.child.as_mut() {
             if child.try_wait().map_err(|err| err.to_string())?.is_none() {
@@ -57,11 +79,30 @@ pub fn start_tunnel(
         }
     }
 
-    let command = build_ssh_command(&host, &forward)?;
+    let forward_id = forward.id.clone();
+    let generation = state.next_tunnel_generation();
+    let tunnel = spawn_tunnel(&host, &forward, state, &app, password, generation)?;
+    tunnels.insert(forward_id.clone(), tunnel);
+    drop(tunnels);
+    state.add_log("info", format!("[{}/{}] connected", host.name, forward.name), Some(&app));
+    watch_tunnel(forward_id, generation, state.data_dir.clone(), app);
+    Ok(())
+}
+
+/// Launch with the exact ports chosen by the caller, without changing the tunnel registry.
+pub fn spawn_tunnel(
+    host: &Host,
+    forward: &Forward,
+    state: &AppState,
+    app: &AppHandle,
+    password: Option<String>,
+    generation: u64,
+) -> Result<ManagedTunnel, String> {
+    let command = build_ssh_command(host, forward)?;
     state.add_log(
         "debug",
         format!("[{}/{}] $ {}", host.name, forward.name, command.join(" ")),
-        Some(&app),
+        Some(app),
     );
     let mut process = Command::new(&command[0]);
     process
@@ -79,29 +120,20 @@ pub fn start_tunnel(
             .env("SSHDECK_PASSWORD", password_value);
     }
     let mut child = process.spawn().map_err(|err| err.to_string())?;
-    if let Err(err) = wait_for_tunnel_ready(&mut child, &forward) {
+    if let Err(err) = wait_for_tunnel_ready(&mut child, forward) {
         let _ = child.kill();
         let _ = child.wait();
         return Err(err);
     }
 
-    let forward_id = forward.id.clone();
-    let generation = state.next_tunnel_generation();
-    tunnels.insert(
-        forward_id.clone(),
-        ManagedTunnel {
-            host: host.clone(),
-            forward: forward.clone(),
-            child: Some(child),
-            stop_requested: false,
-            password,
-            generation,
-        },
-    );
-    drop(tunnels);
-    state.add_log("info", format!("[{}/{}] connected", host.name, forward.name), Some(&app));
-    watch_tunnel(forward_id, generation, state.data_dir.clone(), app);
-    Ok(())
+    Ok(ManagedTunnel {
+        host: host.clone(),
+        forward: forward.clone(),
+        child: Some(child),
+        stop_requested: false,
+        password,
+        generation,
+    })
 }
 
 /// Remove a tunnel entry only if it still carries the given generation — never clobber a newer (reconnected) entry.
@@ -240,21 +272,8 @@ fn watch_tunnel(forward_id: String, generation: u64, data_dir: PathBuf, app: App
 
         thread::sleep(Duration::from_secs(3));
 
-        // Re-check after the delay: only reconnect if this exact entry (same generation) still exists and
-        // wasn't stopped meanwhile. This closes the window where a disconnect/delete during the sleep would
-        // otherwise be undone by a stale watcher resurrecting the tunnel.
-        {
-            let Ok(tunnels) = state.tunnels.lock() else {
-                return;
-            };
-            match tunnels.get(&forward.id) {
-                Some(tunnel) if tunnel.generation == generation && !tunnel.stop_requested => {}
-                _ => return,
-            }
-        }
-
         let _ = fs::create_dir_all(&data_dir);
-        let _ = start_tunnel(host, forward, state.inner(), app.clone(), password);
+        let _ = start_if_current(host, forward, state.inner(), app.clone(), password, Some(generation));
         return;
     });
 }
